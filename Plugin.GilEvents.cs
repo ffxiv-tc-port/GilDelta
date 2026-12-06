@@ -139,14 +139,8 @@ public sealed partial class Plugin
     {
         if (!_config.DetectCharacterTransfers) return Array.Empty<GilEvent>();
 
-        var cutoff = at - CharacterTransferWindow();
-        List<GilEvent>? found = null;
-        foreach (var ev in _log.All)
-        {
-            if (!CharacterTransferRule.IsPairable(ev.Category)) continue;
-            if (ev.Timestamp < cutoff || ev.Timestamp > at) continue;
-            (found ??= new List<GilEvent>()).Add(ev);
-        }
+        var found = _log.CollectWithin(at - CharacterTransferWindow(), at,
+            static ev => CharacterTransferRule.IsPairable(ev.Category));
         return found ?? (IReadOnlyList<GilEvent>)Array.Empty<GilEvent>();
     }
 

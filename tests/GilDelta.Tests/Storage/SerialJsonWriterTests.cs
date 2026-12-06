@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using GilDelta.Storage;
 
 namespace GilDelta.Tests.Storage;
@@ -91,6 +93,67 @@ public class SerialJsonWriterTests : IDisposable
         writer.Flush();                // nor here
 
         Assert.True(WaitUntil(() => reported is not null));
+    }
+
+    [Fact]
+    public void Flush_waits_for_the_running_write_so_the_newest_payload_lands_last()
+    {
+        var started = new ManualResetEventSlim();
+        var release = new ManualResetEventSlim();
+        var writer = new SerialJsonWriter(Path_);
+
+        writer.Queue(() => { started.Set(); release.Wait(5000); return "A"; }, 1);
+        Assert.True(started.Wait(5000));
+        writer.Queue("B");
+
+        _ = Task.Run(() => { Thread.Sleep(100); release.Set(); });
+        Assert.True(writer.Flush(TimeSpan.FromSeconds(5)));
+
+        Assert.Equal("B", File.ReadAllText(Path_));
+    }
+
+    [Fact]
+    public void Only_payloads_actually_written_report_their_generation()
+    {
+        // B is replaced by C before it is written; a caller that waited for "the newest
+        // generation" must still be released, by C.
+        var started = new ManualResetEventSlim();
+        var release = new ManualResetEventSlim();
+        var written = new System.Collections.Concurrent.ConcurrentQueue<long>();
+        var writer = new SerialJsonWriter(Path_, onWritten: written.Enqueue);
+
+        writer.Queue(() => { started.Set(); release.Wait(5000); return "A"; }, 1);
+        Assert.True(started.Wait(5000));
+        writer.Queue(() => "B", 2);
+        writer.Queue(() => "C", 3);
+        release.Set();
+
+        Assert.True(WaitUntil(() => written.Contains(3)));
+        Assert.DoesNotContain(2L, written);
+        Assert.True(WaitUntil(() => FileHas(Path_, "C")));
+    }
+
+    [Fact]
+    public void WriteNow_replaces_whatever_is_queued()
+    {
+        var writer = new SerialJsonWriter(Path_);
+
+        Assert.True(writer.WriteNow(() => "fresh", 0, TimeSpan.FromSeconds(5)));
+
+        Assert.Equal("fresh", File.ReadAllText(Path_));
+    }
+
+    [Fact]
+    public void A_render_that_throws_is_reported_and_still_completes()
+    {
+        Exception? reported = null;
+        var completed = 0L;
+        var writer = new SerialJsonWriter(Path_, e => reported = e, g => Interlocked.Exchange(ref completed, g));
+
+        writer.Queue(() => throw new InvalidOperationException("boom"), 7);
+
+        Assert.True(WaitUntil(() => reported is not null && Interlocked.Read(ref completed) == 7));
+        Assert.False(File.Exists(Path_));
     }
 
     [Fact]

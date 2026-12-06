@@ -207,8 +207,13 @@ public sealed class DailyLedger
     /// <param name="ownerContentId">
     /// The character the file belongs to, used for rows written without a <c>cid</c>.
     /// </param>
-    public void LoadFrom(ulong ownerContentId, string jsonl)
+    /// <returns>
+    /// Lines skipped or only partly read (a category name this build does not know).
+    /// Rewriting the file drops what was not read, so the caller backs it up first.
+    /// </returns>
+    public int LoadFrom(ulong ownerContentId, string jsonl)
     {
+        var lossy = 0;
         foreach (var line in jsonl.Split('\n'))
         {
             var trimmed = line.Trim();
@@ -221,20 +226,28 @@ public sealed class DailyLedger
             }
             catch
             {
+                lossy++;
                 continue;
             }
 
-            if (record is null) continue;
-            if (record.V != CurrentSchemaVersion) continue;
-            if (!DateOnly.TryParse(record.Date, out var date)) continue;
+            if (record is null || record.V != CurrentSchemaVersion || !DateOnly.TryParse(record.Date, out var date))
+            {
+                lossy++;
+                continue;
+            }
+
+            var dropped = false;
+            var byCategory = ParseCategories(record.ByCategory, ref dropped);
+            var fcByCategory = ParseCategories(record.FcByCategory, ref dropped);
+            if (dropped) lossy++;
 
             var cid = record.Cid ?? ownerContentId;
             var row = DailySummary.Restore(
                 cid,
                 date,
-                ParseCategories(record.ByCategory),
+                byCategory,
                 record.Events,
-                ParseCategories(record.FcByCategory),
+                fcByCategory,
                 record.FcEvents,
                 record.Open,
                 record.Close,
@@ -248,6 +261,8 @@ public sealed class DailyLedger
             }
             days[date] = row;
         }
+
+        return lossy;
     }
 
     /// <summary>
@@ -256,24 +271,30 @@ public sealed class DailyLedger
     /// it would mean inventing a category, and folding it into Misc would misattribute
     /// gil that a newer build classified deliberately.
     /// </summary>
-    private static IEnumerable<KeyValuePair<GilEventCategory, long>> ParseCategories(
-        Dictionary<string, long>? raw)
+    private static List<KeyValuePair<GilEventCategory, long>> ParseCategories(
+        Dictionary<string, long>? raw, ref bool dropped)
     {
-        if (raw is null) yield break;
+        var parsed = new List<KeyValuePair<GilEventCategory, long>>(raw?.Count ?? 0);
+        if (raw is null) return parsed;
 
         foreach (var kv in raw)
         {
             // Numeric forms are rejected on purpose, the same way the IPC endpoint
             // rejects them: Enum.TryParse("3") would otherwise succeed and quietly
             // book the gil under whichever member happens to sit at ordinal 3.
-            if (kv.Key.Length == 0 || !char.IsLetter(kv.Key[0])) continue;
-
-            if (Enum.TryParse<GilEventCategory>(kv.Key, ignoreCase: false, out var category) &&
+            if (kv.Key.Length > 0 && char.IsLetter(kv.Key[0]) &&
+                Enum.TryParse<GilEventCategory>(kv.Key, ignoreCase: false, out var category) &&
                 Enum.IsDefined(category))
             {
-                yield return new KeyValuePair<GilEventCategory, long>(category, kv.Value);
+                parsed.Add(new KeyValuePair<GilEventCategory, long>(category, kv.Value));
+            }
+            else
+            {
+                dropped = true;
             }
         }
+
+        return parsed;
     }
 
     private static Dictionary<string, long>? Render(IReadOnlyDictionary<GilEventCategory, long> buckets)

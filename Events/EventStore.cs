@@ -57,11 +57,36 @@ public sealed class EventStore
     /// <summary>The character this file belongs to; 0 = unknown.</summary>
     public ulong OwnerContentId => _owner;
 
+    /// <summary>The JSONL file backing this character's log.</summary>
+    public string FilePath => _path;
+
+    /// <summary>
+    /// Non-blank lines the last completed <see cref="LoadAll"/> could not read (bad JSON,
+    /// unknown schema version, unknown enum name). A full rewrite drops them for good.
+    /// </summary>
+    public int LastLoadSkipped { get; private set; }
+
+    /// <summary>1-based position, among non-blank lines, of the first skipped one; 0 = none.</summary>
+    public int LastLoadFirstSkipped { get; private set; }
+
+    /// <remarks>
+    /// A file whose last byte is not a line break (a write torn by a power cut, a hand
+    /// edit) gets one first, so the torn line cannot swallow this one too.
+    /// </remarks>
     public void Append(GilEvent ev)
     {
         var record = StoredEvent.From(ev, CurrentSchemaVersion, _owner);
-        var line = JsonSerializer.Serialize(record, JsonOpts);
-        File.AppendAllText(_path, line + "\n");
+        var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(record, JsonOpts) + "\n");
+
+        using var fs = new FileStream(_path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
+        if (fs.Length > 0)
+        {
+            fs.Seek(-1, SeekOrigin.End);
+            var last = fs.ReadByte();
+            if (last != '\n' && last != '\r') fs.WriteByte((byte)'\n');
+        }
+        fs.Seek(0, SeekOrigin.End);
+        fs.Write(bytes);
     }
 
     /// <summary>
@@ -90,6 +115,8 @@ public sealed class EventStore
     /// </remarks>
     public IEnumerable<GilEvent> LoadAll()
     {
+        LastLoadSkipped = 0;
+        LastLoadFirstSkipped = 0;
         if (!File.Exists(_path)) yield break;
 
         using var source = new LineSource(_path);
@@ -99,19 +126,40 @@ public sealed class EventStore
             yield break;
         }
 
+        var ordinal = 0;
         while (source.TryNextLine(out var start, out var length))
         {
-            if (TryReadLine(source.Buffer.AsSpan(start, length), out var ev)) yield return ev;
+            var line = source.Buffer.AsSpan(start, length);
+            if (IsBlank(line)) continue;
+            ordinal++;
+            if (TryReadLine(line, out var ev)) yield return ev;
+            else NoteSkipped(ordinal);
         }
     }
 
     // A file re-saved as UTF-16/32 by an editor: StreamReader decodes those, so let it.
     private IEnumerable<GilEvent> LoadAllAsText()
     {
+        var ordinal = 0;
         foreach (var line in File.ReadLines(_path))
         {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            ordinal++;
             if (TryReadText(line, out var ev)) yield return ev;
+            else NoteSkipped(ordinal);
         }
+    }
+
+    private void NoteSkipped(int ordinal)
+    {
+        if (LastLoadSkipped++ == 0) LastLoadFirstSkipped = ordinal;
+    }
+
+    private static bool IsBlank(ReadOnlySpan<byte> line)
+    {
+        foreach (var b in line)
+            if (b is not ((byte)' ' or (byte)'\t' or (byte)'\f' or (byte)'\v')) return false;
+        return true;
     }
 
     private bool TryReadLine(ReadOnlySpan<byte> line, out GilEvent ev)
@@ -133,7 +181,7 @@ public sealed class EventStore
         }
         catch
         {
-            return false;  // production logs Warning here
+            return false;  // counted by the caller in LastLoadSkipped
         }
 
         if (record is null) return false;

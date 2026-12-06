@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
@@ -96,8 +97,22 @@ public sealed partial class Plugin : IDalamudPlugin
     /// </summary>
     private readonly HashSet<ulong> _appendSkippedDuringRewrite = new();
 
+    /// <summary>
+    /// Generation of the newest rewrite queued per character. Only a completion carrying
+    /// this generation ends the in-flight state: the writer merges queued payloads, so
+    /// counting queued against written would never reach zero. Framework thread only.
+    /// </summary>
+    private readonly Dictionary<ulong, long> _rewriteGeneration = new();
+
     /// <summary>Written by the background writer, drained on the framework thread.</summary>
-    private readonly ConcurrentQueue<ulong> _rewriteCompleted = new();
+    private readonly ConcurrentQueue<(ulong ContentId, long Generation)> _rewriteCompleted = new();
+
+    /// <summary>
+    /// Characters whose event file / settlement file had lines this build could not read.
+    /// The first full rewrite this session copies the file aside before dropping them.
+    /// </summary>
+    private readonly HashSet<ulong> _eventBackupPending = new();
+    private readonly HashSet<ulong> _dailyBackupPending = new();
 
     /// <summary>
     /// The daily settlement book. Kept beside the event log rather than derived from it,
@@ -349,14 +364,56 @@ public sealed partial class Plugin : IDalamudPlugin
                 _snapshotWriter.Queue(_snapshots.Serialize());
             }
             PersistLedger(DateTimeOffset.Now, force: true);
-            _snapshotWriter.Flush();
-            _characterWriter.Flush();
-            foreach (var writer in _eventWriters.Values) writer.Flush();
-            foreach (var writer in _dailyWriters.Values) writer.Flush();
         }
         catch (Exception e)
         {
             Service.Log.Warning(e, "GilDelta: final state flush failed");
         }
+
+        FlushAllWriters();
+    }
+
+    /// <summary>
+    /// Every writer waits out its running background write before writing its newest
+    /// payload, under one shared time budget: Dispose may be on the framework thread.
+    /// A character whose rewrite is still in flight gets a fresh render from memory, which
+    /// also covers any append skipped while it was in flight.
+    /// </summary>
+    private void FlushAllWriters()
+    {
+        var deadline = Environment.TickCount64 + (long)SerialJsonWriter.DefaultFlushWait.TotalMilliseconds;
+        TimeSpan Remaining() => TimeSpan.FromMilliseconds(Math.Max(0, deadline - Environment.TickCount64));
+        var timedOut = 0;
+
+        void Run(Func<bool> flush)
+        {
+            try
+            {
+                if (!flush()) timedOut++;
+            }
+            catch (Exception e)
+            {
+                Service.Log.Warning(e, "GilDelta: final state flush failed");
+            }
+        }
+
+        Run(() => _snapshotWriter.Flush(Remaining()));
+        Run(() => _characterWriter.Flush(Remaining()));
+        foreach (var writer in _dailyWriters.Values) Run(() => writer.Flush(Remaining()));
+        foreach (var (contentId, writer) in _eventWriters)
+        {
+            if (!_rewriteInFlight.Contains(contentId))
+            {
+                Run(() => writer.Flush(Remaining()));
+                continue;
+            }
+
+            var store = _stores.For(contentId);
+            var snapshot = _log.For(contentId).ToArray();
+            Run(() => writer.WriteNow(() => store.SerializeAll(snapshot), 0, Remaining()));
+        }
+
+        if (timedOut > 0)
+            Service.Log.Warning("GilDelta: {Count} 個檔案在卸載時仍有背景寫入未完成，已直接寫入最新內容", timedOut);
     }
 }

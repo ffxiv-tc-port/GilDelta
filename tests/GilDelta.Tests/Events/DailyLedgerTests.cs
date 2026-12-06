@@ -157,7 +157,7 @@ public class DailyLedgerTests
     public void A_malformed_or_unknown_line_is_skipped_instead_of_taking_the_book_down()
     {
         var ledger = new DailyLedger();
-        ledger.LoadFrom(Cid, string.Join("\n", new[]
+        var lossy = ledger.LoadFrom(Cid, string.Join("\n", new[]
         {
             "not json at all",
             "{\"v\":99,\"date\":\"2026-09-01\"}",                 // a version we do not know
@@ -165,6 +165,7 @@ public class DailyLedgerTests
             "{\"v\":1,\"date\":\"2026-09-09\",\"events\":1,\"byCategory\":{\"Teleport\":-263}}",
         }));
 
+        Assert.Equal(3, lossy);
         var row = ledger.For(Cid).Single();
         Assert.Equal(new DateOnly(2026, 9, 9), row.Date);
         Assert.Equal(-263, row.NetFor(false));
@@ -174,10 +175,11 @@ public class DailyLedgerTests
     public void Numeric_and_unknown_category_keys_are_rejected_not_guessed_at()
     {
         var ledger = new DailyLedger();
-        ledger.LoadFrom(Cid,
+        var lossy = ledger.LoadFrom(Cid,
             "{\"v\":1,\"date\":\"2026-09-09\",\"events\":3," +
             "\"byCategory\":{\"Teleport\":-263,\"3\":999,\"SomethingFromTheFuture\":777}}");
 
+        Assert.Equal(1, lossy);  // read only in part: rewriting it would lose the other two
         var row = ledger.For(Cid).Single();
         var totals = row.CategoryTotals(false);
         Assert.Single(totals);

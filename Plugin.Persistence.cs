@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
@@ -47,7 +48,7 @@ public sealed partial class Plugin
         {
             try
             {
-                _log.AddRange(_stores.For(contentId).LoadAll());
+                LoadEventFile(contentId);
                 _loadedCharacters.Add(contentId);
                 _characters.EnsureKnown(contentId);
             }
@@ -79,6 +80,55 @@ public sealed partial class Plugin
         ApplyRetention(now);
     }
 
+    /// <summary>Loads one character's event file into the log; reports unreadable lines.</summary>
+    private void LoadEventFile(ulong contentId)
+    {
+        var store = _stores.For(contentId);
+        _log.AddRange(store.LoadAll());
+        if (store.LastLoadSkipped == 0) return;
+
+        _eventBackupPending.Add(contentId);
+        Service.Log.Warning(
+            "GilDelta: 角色 {Character} 的事件檔有 {Skipped} 列讀不懂、已略過（第一個是第 {First} 列）；本次第一次整檔重寫前會先另存備份",
+            contentId, store.LastLoadSkipped, store.LastLoadFirstSkipped);
+    }
+
+    private void LoadDailyFile(ulong contentId, string path)
+    {
+        var lossy = _ledger.LoadFrom(contentId, File.ReadAllText(path));
+        _ledgerVersion++;
+        if (lossy == 0) return;
+
+        _dailyBackupPending.Add(contentId);
+        Service.Log.Warning(
+            "GilDelta: 角色 {Character} 的每日結算檔有 {Skipped} 列讀不懂或只讀懂一部分；本次第一次整檔重寫前會先另存備份",
+            contentId, lossy);
+    }
+
+    /// <summary>
+    /// Copies <paramref name="path"/> aside under a name that is not a bare content id, so
+    /// no directory scan ever mistakes the copy for a character's file.
+    /// </summary>
+    /// <returns>false when the copy failed; the caller must not rewrite the file then.</returns>
+    private static bool TryBackupBeforeRewrite(string path, ulong contentId)
+    {
+        try
+        {
+            if (!File.Exists(path)) return true;
+
+            var backup = $"{path}.unreadable-{DateTime.Now:yyyyMMdd-HHmmss}.bak";
+            File.Copy(path, backup, overwrite: false);
+            Service.Log.Warning("GilDelta: 角色 {Character} 的檔案整檔重寫前已另存備份 {Backup}",
+                contentId, Path.GetFileName(backup));
+            return true;
+        }
+        catch (Exception e)
+        {
+            Service.Log.Warning(e, $"GilDelta: backing up {Path.GetFileName(path)} for content id {contentId} failed; the file is left as it is");
+            return false;
+        }
+    }
+
     // --- Daily settlements --------------------------------------------------
 
     private void LoadLedger(DateTimeOffset now)
@@ -97,8 +147,7 @@ public sealed partial class Plugin
 
                 try
                 {
-                    _ledger.LoadFrom(cid, File.ReadAllText(file));
-                    _ledgerVersion++;
+                    LoadDailyFile(cid, file);
                 }
                 catch (Exception e)
                 {
@@ -170,11 +219,23 @@ public sealed partial class Plugin
 
         _lastLedgerPersist = now;
 
+        List<ulong>? retry = null;
         foreach (var contentId in _ledgerDirty)
         {
             try
             {
-                DailyWriterFor(contentId).Queue(_ledger.Serialize(contentId));
+                var writer = DailyWriterFor(contentId);
+                if (_dailyBackupPending.Contains(contentId))
+                {
+                    if (!TryBackupBeforeRewrite(writer.Path, contentId))
+                    {
+                        (retry ??= new List<ulong>()).Add(contentId);
+                        continue;
+                    }
+                    _dailyBackupPending.Remove(contentId);
+                }
+
+                writer.Queue(_ledger.Serialize(contentId));
             }
             catch (Exception e)
             {
@@ -183,6 +244,7 @@ public sealed partial class Plugin
         }
 
         _ledgerDirty.Clear();
+        if (retry is not null) _ledgerDirty.UnionWith(retry);
     }
 
     // --- Retention ----------------------------------------------------------
@@ -229,26 +291,27 @@ public sealed partial class Plugin
             : $"{_characters.Get(contentId).Label} ({contentId})";
 
     /// <summary>
-    /// Re-renders one character's whole file from the in-memory log. Serialized here on
-    /// the framework thread; the write itself goes to the background through
-    /// <see cref="SerialJsonWriter"/> (temp file + rename, last write wins).
+    /// Re-renders one character's whole file from the in-memory log. Only the list of
+    /// references is copied here on the framework thread; serializing and writing go to
+    /// the background through <see cref="SerialJsonWriter"/> (temp file + rename, last
+    /// write wins). <see cref="GilEvent"/> is immutable, so the copy is safe to read there.
     /// </summary>
     private void RewriteEventFile(ulong contentId)
     {
-        string payload;
-        try
+        var store = _stores.For(contentId);
+        if (_eventBackupPending.Contains(contentId))
         {
-            payload = _stores.For(contentId).SerializeAll(_log.For(contentId));
+            if (!TryBackupBeforeRewrite(store.FilePath, contentId)) return;
+            _eventBackupPending.Remove(contentId);
         }
-        catch (Exception e)
-        {
-            Service.Log.Warning(e, $"GilDelta: rendering the event log for content id {contentId} failed");
-            return;
-        }
+
+        var snapshot = _log.For(contentId).ToArray();
+        var generation = _rewriteGeneration.GetValueOrDefault(contentId) + 1;
+        _rewriteGeneration[contentId] = generation;
 
         _rewriteInFlight.Add(contentId);
         _appendSkippedDuringRewrite.Remove(contentId);
-        EventWriterFor(contentId).Queue(payload);
+        EventWriterFor(contentId).Queue(() => store.SerializeAll(snapshot), generation);
     }
 
     private SerialJsonWriter EventWriterFor(ulong contentId)
@@ -258,22 +321,25 @@ public sealed partial class Plugin
         writer = new SerialJsonWriter(
             _stores.PathFor(contentId),
             e => Service.Log.Warning(e, $"GilDelta: rewriting the event log for content id {contentId} failed"),
-            () => _rewriteCompleted.Enqueue(contentId));
+            generation => _rewriteCompleted.Enqueue((contentId, generation)));
         _eventWriters[contentId] = writer;
         return writer;
     }
 
     /// <summary>
-    /// Closes the window between "serialize for a rewrite" and "the rewrite lands":
-    /// a gil event in that window skipped its append, so the file is re-rendered now
-    /// that the rewrite has finished.
+    /// Closes the window between "copy for a rewrite" and "the rewrite lands": a gil
+    /// event in that window skipped its append, so the file is re-rendered once the
+    /// newest queued rewrite has landed. An older one landing changes nothing - the
+    /// newer payload, rendered before that event, is still to be written over it.
     /// </summary>
     private void DrainCompletedRewrites()
     {
-        while (_rewriteCompleted.TryDequeue(out var contentId))
+        while (_rewriteCompleted.TryDequeue(out var done))
         {
-            _rewriteInFlight.Remove(contentId);
-            if (_appendSkippedDuringRewrite.Remove(contentId)) RewriteEventFile(contentId);
+            if (_rewriteGeneration.GetValueOrDefault(done.ContentId) != done.Generation) continue;
+
+            _rewriteInFlight.Remove(done.ContentId);
+            if (_appendSkippedDuringRewrite.Remove(done.ContentId)) RewriteEventFile(done.ContentId);
         }
     }
 

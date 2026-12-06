@@ -115,6 +115,34 @@ public sealed class EventLog
         return true;
     }
 
+    /// <summary>
+    /// Matching events of every character timestamped within [<paramref name="from"/>,
+    /// <paramref name="to"/>]; null when there are none. Each bucket is walked back from its
+    /// newest end and the walk stops at the first record older than <paramref name="from"/>,
+    /// so the cost follows the window, not the size of the log.
+    /// </summary>
+    /// <remarks>
+    /// Relies on each bucket being in append order, which is timestamp order. <see cref="All"/>
+    /// is not (it is filled file by file at startup), which is why this walks the buckets.
+    /// </remarks>
+    public List<GilEvent>? CollectWithin(DateTimeOffset from, DateTimeOffset to, Func<GilEvent, bool> match)
+    {
+        List<GilEvent>? found = null;
+        foreach (var bucket in _byCharacter.Values)
+        {
+            var start = bucket.Count;
+            while (start > 0 && bucket[start - 1].Timestamp >= from) start--;
+
+            for (var i = start; i < bucket.Count; i++)
+            {
+                var ev = bucket[i];
+                if (ev.Timestamp > to || !match(ev)) continue;
+                (found ??= new List<GilEvent>()).Add(ev);
+            }
+        }
+        return found;
+    }
+
     public void Clear()
     {
         Version++;

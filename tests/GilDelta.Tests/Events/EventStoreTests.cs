@@ -103,6 +103,43 @@ public class EventStoreTests : IDisposable
     }
 
     [Fact]
+    public void LoadAll_counts_what_it_skipped_and_where_it_started()
+    {
+        File.WriteAllLines(Path_, new[]
+        {
+            """{"v":1,"ts":"2026-05-05T14:00:00+09:00","wallet":{"kind":"Self","id":""},"amount":100,"category":"Misc","note":"v1"}""",
+            "",
+            """{"v":1, this is not json""",
+            """{"v":2,"ts":"2026-05-05T14:00:00+09:00","wallet":{"kind":"Self","id":""},"amount":200,"category":"Misc","note":"v2"}""",
+        });
+
+        var store = new EventStore(Path_);
+        var loaded = store.LoadAll().ToList();
+
+        Assert.Single(loaded);
+        Assert.Equal(2, store.LastLoadSkipped);
+        Assert.Equal(2, store.LastLoadFirstSkipped);  // blank lines are not counted
+
+        File.Delete(Path_);
+        Assert.Empty(store.LoadAll());
+        Assert.Equal(0, store.LastLoadSkipped);
+    }
+
+    [Fact]
+    public void Append_after_a_torn_last_line_keeps_the_new_record_readable()
+    {
+        File.WriteAllText(Path_,
+            """{"v":1,"ts":"2026-05-05T14:00:00+09:00","wallet":{"kind":"Self","id":""},"amount":100,"category":"Misc","note":"no newline"}""");
+
+        var store = new EventStore(Path_);
+        store.Append(SampleEvent(DateTimeOffset.Parse("2026-05-05T15:00:00+09:00"), 200));
+
+        var loaded = store.LoadAll().ToList();
+        Assert.Equal(new long[] { 100, 200 }, loaded.Select(e => e.Amount));
+        Assert.Equal(0, store.LastLoadSkipped);
+    }
+
+    [Fact]
     public void Reclassify_replaces_categories_via_inferrer_and_keeps_bak()
     {
         var store = new EventStore(Path_);

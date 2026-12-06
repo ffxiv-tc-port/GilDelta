@@ -295,7 +295,7 @@ public sealed partial class Plugin
 
         try
         {
-            _log.AddRange(_stores.For(contentId).LoadAll());
+            LoadEventFile(contentId);
             InvalidateCharacterCache();
         }
         catch (Exception e)
@@ -310,11 +310,7 @@ public sealed partial class Plugin
         try
         {
             var path = Path.Combine(_dailyRoot, $"{contentId}.jsonl");
-            if (File.Exists(path))
-            {
-                _ledger.LoadFrom(contentId, File.ReadAllText(path));
-                _ledgerVersion++;
-            }
+            if (File.Exists(path)) LoadDailyFile(contentId, path);
 
             var today = DateOnly.FromDateTime(DateTime.Now);
             foreach (var cid in _ledger.BackfillFromEvents(_log.For(contentId), today))
