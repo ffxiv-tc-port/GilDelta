@@ -288,7 +288,8 @@ public sealed partial class Plugin : IDalamudPlugin
         _detail = new DetailWindow(DashboardView);
         _windowSystem.AddWindow(_detail);
 
-        _configWindow = new ConfigWindow(_config);
+        var widget = _widget;
+        _configWindow = new ConfigWindow(_config, widget.RequestPositionReset);
         _windowSystem.AddWindow(_configWindow);
 
         Service.ClientState.Login  += OnLogin;
@@ -316,7 +317,8 @@ public sealed partial class Plugin : IDalamudPlugin
             GilDeltaIpc.HintEndpoint, string.Join(",", GilHintStore.AcceptedCategories));
     }
 
-    private static Language ResolveLanguage(int code)
+    /// <summary>The UI language for a <see cref="Configuration.Language"/> value; -1 = follow the client.</summary>
+    internal static Language ResolveLanguage(int code)
     {
         if (code >= 0 && code < Enum.GetValues<Language>().Length) return (Language)code;
 

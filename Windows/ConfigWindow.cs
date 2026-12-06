@@ -10,12 +10,15 @@ namespace GilDelta.Windows;
 public sealed class ConfigWindow : Window
 {
     private readonly Configuration _config;
+    private readonly System.Action? _resetWidgetPosition;
 
-    public ConfigWindow(Configuration config)
+    /// <param name="resetWidgetPosition">Moves the widget back to its default spot on its next frame.</param>
+    public ConfigWindow(Configuration config, System.Action? resetWidgetPosition = null)
         : base($"GilDelta {Strings.SettingsWindowTitle}##config",
                ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize)
     {
         _config = config;
+        _resetWidgetPosition = resetWidgetPosition;
         Size = new System.Numerics.Vector2(420, 360);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -42,12 +45,11 @@ public sealed class ConfigWindow : Window
         if (ImGui.Combo(Strings.LanguageLabel, ref current, langLabels, langLabels.Length))
         {
             _config.Language = current - 1;
-            Strings.SetLanguage(ResolveLanguage(_config.Language));
+            Strings.SetLanguage(Plugin.ResolveLanguage(_config.Language));
         }
 
-        var theme = (int)_config.Theme;
-        if (ImGui.Combo(Strings.ThemeLabel, ref theme, new[] { "Midnight Coin" }, 1))
-            _config.Theme = (ThemeName)theme;
+        // No theme picker: there is only the one theme. Configuration.Theme stays, so a
+        // second theme can bring the picker back without touching saved settings.
 
         ImGui.Separator();
 
@@ -85,7 +87,10 @@ public sealed class ConfigWindow : Window
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.AccountTotalHint);
 
         if (ImGui.Button(Strings.ResetWidgetPosition))
+        {
             _config.WidgetPosition = null;
+            _resetWidgetPosition?.Invoke();
+        }
     }
 
     private void DrawDashboard()
@@ -150,14 +155,5 @@ public sealed class ConfigWindow : Window
             }
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.CharacterTransferWindowHelp);
         }
-
-        ImGui.Spacing();
-        ImGui.TextDisabled(Strings.ComingInV11);
-    }
-
-    private static Language ResolveLanguage(int code)
-    {
-        if (code >= 0 && code < System.Enum.GetValues<Language>().Length) return (Language)code;
-        return Language.English;  // fallback; client-language detection is in Plugin.cs
     }
 }

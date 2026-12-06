@@ -63,6 +63,16 @@ public sealed class WidgetWindow : Window
                 Service.Condition[ConditionFlag.BoundByDuty56] ||
                 Service.Condition[ConditionFlag.BoundByDuty95]);
 
+    /// <summary>Set by the settings window, consumed by the next PreDraw. Both run in the draw callback.</summary>
+    private bool _resetPosition;
+
+    /// <summary>
+    /// Moves the widget back to its default spot on its next frame. A plain
+    /// FirstUseEver position cannot do that: the window already exists, and ImGui's own
+    /// settings remember where it was.
+    /// </summary>
+    public void RequestPositionReset() => _resetPosition = true;
+
     public override void PreDraw()
     {
         if (_config.LockWidget)
@@ -70,14 +80,25 @@ public sealed class WidgetWindow : Window
         else
             Flags &= ~ImGuiWindowFlags.NoMove;
 
-        if (_config.WidgetPosition is { } pos)
+        var defaultPos = new Vector2(ImGui.GetIO().DisplaySize.X - 280, 80);
+        if (_resetPosition)
+        {
+            _resetPosition = false;
+            ImGui.SetNextWindowPos(defaultPos, ImGuiCond.Always);
+        }
+        else if (_config.WidgetPosition is { } pos)
             ImGui.SetNextWindowPos(pos, ImGuiCond.FirstUseEver);
         else
-            ImGui.SetNextWindowPos(new Vector2(ImGui.GetIO().DisplaySize.X - 280, 80), ImGuiCond.FirstUseEver);
+            ImGui.SetNextWindowPos(defaultPos, ImGuiCond.FirstUseEver);
     }
 
     public override void Draw()
     {
+        // Read here, inside the window: PostDraw runs after End(), where GetWindowPos
+        // answers for whatever window encloses this one.
+        var current = ImGui.GetWindowPos();
+        if (_config.WidgetPosition != current) _config.WidgetPosition = current;
+
         var ctx = _ctxProvider();
         if (ctx is null)
         {
@@ -120,12 +141,5 @@ public sealed class WidgetWindow : Window
 
         if (text is null || !ImGui.IsWindowHovered()) return;
         ImGui.SetTooltip(text);
-    }
-
-    public override void PostDraw()
-    {
-        var current = ImGui.GetWindowPos();
-        if (_config.WidgetPosition != current)
-            _config.WidgetPosition = current;
     }
 }

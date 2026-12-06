@@ -159,7 +159,6 @@ public static class Strings
         "自動（跟隨遊戲語言）"
     );
     public static string LanguageLabel => T("Language", "Language", "Language", "Language", "Language", "Language", "語言");
-    public static string ThemeLabel    => T("Theme",    "Theme",    "Theme",    "Theme",    "Theme",    "Theme",    "主題");
 
     public static string ShowWidget => T(
         "Show widget", "Show widget", "Show widget", "Show widget", "Show widget", "Show widget", "顯示小工具"
@@ -289,13 +288,6 @@ public static class Strings
         "Deletion is on: records past the window go at startup and once a day.",
         "Deletion is on: records past the window go at startup and once a day.",
         "刪除已啟用：超過保留天數的紀錄會在啟動時與每天各清除一次。"
-    );
-
-    public static string ComingInV11 => T(
-        "Reclassify range / Export CSV: coming in v1.1", "Reclassify range / Export CSV: coming in v1.1",
-        "Reclassify range / Export CSV: coming in v1.1", "Reclassify range / Export CSV: coming in v1.1",
-        "Reclassify range / Export CSV: coming in v1.1", "Reclassify range / Export CSV: coming in v1.1",
-        "重新分類區間／匯出 CSV：將於 v1.1 推出"
     );
 
     // ─── Breakdown tab ───
