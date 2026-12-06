@@ -102,8 +102,10 @@ public sealed partial class Plugin
         var openAddons = new HashSet<string>(lastSeen.Keys);
         var ctx = new GameContext(openAddons, _recentDiffs.ToArray(), DateTimeOffset.Now, _hints,
                                   owner, TransferCandidates(diff.At), lastSeen);
+        // Sized to outlast PairedTransferRule.RetainerLagWindow even through a burst of
+        // automated sales; only that rule reads it.
         _recentDiffs.Add(diff);
-        if (_recentDiffs.Count > 32) _recentDiffs.RemoveAt(0);
+        if (_recentDiffs.Count > 64) _recentDiffs.RemoveAt(0);
 
         // The rules build the event without knowing who is logged in; stamp the owner.
         var ev = _inferrer.Classify(diff, ctx) with { ContentId = owner };

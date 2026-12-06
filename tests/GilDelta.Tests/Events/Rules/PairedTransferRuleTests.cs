@@ -72,11 +72,37 @@ public class PairedTransferRuleTests
         var current = new WalletDiff(
             new WalletId(WalletKind.Retainer, "Yui"), 0, 500_000, T0);
         var prior = new WalletDiff(
-            new WalletId(WalletKind.Self, ""), 500_000, 0, T0.AddSeconds(-2));  // 2 s earlier
+            new WalletId(WalletKind.Self, ""), 500_000, 0, T0.AddSeconds(-3.5));  // 3.5 s earlier
 
         var ok = rule.TryClassify(current, Ctx(prior), out _);
 
         Assert.False(ok);
+    }
+
+    [Theory]
+    [InlineData(1.2)]
+    [InlineData(2.8)]
+    public void A_retainer_half_arriving_late_still_pairs(double lagSeconds)
+    {
+        // Seen live: the player's +N lands first, the retainer's -N 1.1 to 2.8 s later.
+        var rule = new PairedTransferRule();
+        var current = new WalletDiff(new WalletId(WalletKind.Retainer, "Aki"), 315_132, 300_000, T0);
+        var prior = new WalletDiff(new WalletId(WalletKind.Self, ""), 0, 15_132, T0.AddSeconds(-lagSeconds));
+
+        var ok = rule.TryClassify(current, Ctx(prior), out var ev);
+
+        Assert.True(ok);
+        Assert.Equal(GilEventCategory.RetainerWithdraw, ev!.Category);
+    }
+
+    [Fact]
+    public void A_player_half_arriving_late_keeps_the_narrow_window()
+    {
+        var rule = new PairedTransferRule();
+        var current = new WalletDiff(new WalletId(WalletKind.Self, ""), 0, 15_132, T0);
+        var prior = new WalletDiff(new WalletId(WalletKind.Retainer, "Aki"), 315_132, 300_000, T0.AddSeconds(-1.2));
+
+        Assert.False(rule.TryClassify(current, Ctx(prior), out _));
     }
 
     [Fact]
