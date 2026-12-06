@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using GilDelta.Diagnostics;
 
 namespace GilDelta.Wallet;
 
@@ -37,6 +38,17 @@ public sealed class WalletReader
 
     private readonly NameMemo _retainerNames = new(slots: 10, capacity: 64);
     private readonly NameMemo _freeCompanyName = new(slots: 1, capacity: 64);
+
+    private readonly FaultLog? _freeCompanyFaults;
+
+    /// <param name="freeCompanyFaults">
+    /// Where a failed chest read is reported. That read has its own catch so the other
+    /// wallets keep working, which is also why it needs its own report.
+    /// </param>
+    public WalletReader(FaultLog? freeCompanyFaults = null)
+    {
+        _freeCompanyFaults = freeCompanyFaults;
+    }
 
     /// <returns>
     /// This pass's wallets. 🔴 The list is immutable, and it is the very instance the last
@@ -106,6 +118,7 @@ public sealed class WalletReader
         {
             string fcName;
             ChestFigure figure;
+            if (_freeCompanyFaults is not null && !_freeCompanyFaults.ShouldAttempt()) return;
             try
             {
                 var proxy = FFXIVClientStructs.FFXIV.Client.UI.Info.InfoProxyFreeCompany.Instance();
@@ -118,10 +131,12 @@ public sealed class WalletReader
                 if (string.IsNullOrEmpty(fcName)) return;
 
                 figure = ReadFreeCompanyGil(fcName);
+                _freeCompanyFaults?.Succeeded();
             }
-            catch
+            catch (Exception e)
             {
                 // FCS API moved; skip gracefully so the rest of ReadAll keeps working.
+                _freeCompanyFaults?.Report(e);
                 return;
             }
 

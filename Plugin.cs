@@ -7,6 +7,7 @@ using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using GilDelta.Characters;
+using GilDelta.Diagnostics;
 using GilDelta.Events;
 using GilDelta.Events.Rules;
 using GilDelta.Ipc;
@@ -151,6 +152,7 @@ public sealed partial class Plugin : IDalamudPlugin
     private readonly List<Wallet.WalletDiff> _recentDiffs = new();
     private readonly DiffLogSummary _diffSummary = new(TimeSpan.FromMinutes(1));
     private readonly AddonStateTracker _addonState = new();
+    private readonly FaultLog _addonFaults = NewFaultLog("讀取開啟中的介面");
 
     /// <summary>The addon sample of the current tick. Reused; framework thread only.</summary>
     private readonly List<string> _openAddons = new();
@@ -252,11 +254,11 @@ public sealed partial class Plugin : IDalamudPlugin
         // time the watcher diffs wallets in the same tick.
         Service.Framework.Update += OnFrameworkTick;
 
-        _reader = new WalletReader();
+        _reader = new WalletReader(NewFaultLog("讀取公會儲物櫃餘額"));
         // The gate is what makes character switching safe: while no character is
         // loaded the watcher drops its baseline, so the next character's first
         // reading seeds a fresh one instead of being diffed against the old one.
-        _watcher = new WalletWatcher(Service.Framework, _reader, () => _activeContentId != 0);
+        _watcher = new WalletWatcher(Service.Framework, _reader, () => _activeContentId != 0, NewFaultLog("讀取錢包餘額"));
         _watcher.OnDiff += HandleDiff;
 
         var renderers = new IWidgetRenderer[]
@@ -331,6 +333,11 @@ public sealed partial class Plugin : IDalamudPlugin
             _          => Language.English,
         };
     }
+
+    private static FaultLog NewFaultLog(string what) => new(
+        what,
+        (e, message) => Service.Log.Warning(e, "{Message:l}", message),
+        message => Service.Log.Warning("{Message:l}", message));
 
     private void DrawUi() => _windowSystem.Draw();
 

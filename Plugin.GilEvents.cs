@@ -72,7 +72,25 @@ public sealed partial class Plugin
         }
     }
 
+    /// <remarks>
+    /// The watcher has already moved its baseline when this runs, so a diff that escapes
+    /// as an exception is gone, and it would also skip the tick's remaining wallets.
+    /// Hence the outer catch.
+    /// </remarks>
     private void HandleDiff(Wallet.WalletDiff diff)
+    {
+        try
+        {
+            RecordDiff(diff);
+        }
+        catch (Exception e)
+        {
+            Service.Log.Warning(e, "GilDelta: recording a gil change failed ({Kind} {Delta:+#,0;-#,0;0})",
+                diff.Id.Kind, diff.Delta);
+        }
+    }
+
+    private void RecordDiff(Wallet.WalletDiff diff)
     {
         var owner = _activeContentId;
         if (owner == 0) return;  // nothing to attribute this to; do not invent an owner

@@ -228,14 +228,17 @@ public sealed partial class Plugin
 
     private void SampleAddonState()
     {
+        if (!_addonFaults.ShouldAttempt()) return;
         try
         {
             AddonProbe.CollectOpen(Service.GameGui, _openAddons);
             _addonState.Tick(_openAddons);
+            _addonFaults.Succeeded();
         }
-        catch
+        catch (Exception e)
         {
             // GetAddonByName can throw if the game is mid-teardown; skip the tick.
+            _addonFaults.Report(e);
         }
     }
 

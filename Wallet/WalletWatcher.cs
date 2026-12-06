@@ -1,6 +1,7 @@
 using System;
 using Dalamud.Plugin.Services;
 using System.Collections.Generic;
+using GilDelta.Diagnostics;
 
 namespace GilDelta.Wallet;
 
@@ -29,13 +30,17 @@ public sealed class WalletWatcher : IDisposable
     /// recorded as one enormous gil swing, because B's first reading then establishes
     /// a fresh baseline instead of being diffed against A's.
     /// </param>
-    public WalletWatcher(IFramework framework, WalletReader reader, Func<bool>? isEnabled = null)
+    /// <param name="faults">Where a failed tick is reported; null = swallowed silently.</param>
+    public WalletWatcher(IFramework framework, WalletReader reader, Func<bool>? isEnabled = null, FaultLog? faults = null)
     {
         _framework = framework;
         _reader = reader;
         _isEnabled = isEnabled;
+        _faults = faults;
         _framework.Update += Tick;
     }
+
+    private readonly FaultLog? _faults;
 
     /// <summary>
     /// Forgets the current baseline. The next reading re-seeds it without emitting a
@@ -58,7 +63,10 @@ public sealed class WalletWatcher : IDisposable
                 return;
             }
 
+            if (_faults is not null && !_faults.ShouldAttempt()) return;
+
             var snapshot = _reader.ReadAll();
+            _faults?.Succeeded();
             LastSnapshot = snapshot;
             var now = DateTimeOffset.Now;
 
@@ -71,9 +79,10 @@ public sealed class WalletWatcher : IDisposable
                     OnDiff?.Invoke(diff);
             }
         }
-        catch
+        catch (Exception e)
         {
             // Skip this tick; don't propagate exceptions out of the framework callback.
+            _faults?.Report(e);
         }
     }
 
