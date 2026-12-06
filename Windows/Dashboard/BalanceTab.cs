@@ -109,12 +109,13 @@ public sealed class BalanceTab : IDashboardTab
         if (!ImGui.BeginTable("##gdbalances", columns, flags)) return;
 
         const ImGuiTableColumnFlags fixedNoSort = ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort;
+        var s = UiScale.Font;
         if (showCharacter)
-            ImGui.TableSetupColumn(Strings.CharacterLabel, fixedNoSort, 150);
+            ImGui.TableSetupColumn(Strings.CharacterLabel, fixedNoSort, 150 * s);
         ImGui.TableSetupColumn(Strings.ColumnWallet, ImGuiTableColumnFlags.WidthStretch | ImGuiTableColumnFlags.NoSort);
         ImGui.TableSetupColumn(Strings.BalanceColumnAmount,
-            ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending, 110, BalanceColumnId);
-        ImGui.TableSetupColumn(Strings.BalanceColumnReadAt, fixedNoSort, 110);
+            ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending, 110 * s, BalanceColumnId);
+        ImGui.TableSetupColumn(Strings.BalanceColumnReadAt, fixedNoSort, 110 * s);
 
         ShowSortFromConfig(balanceColumn: showCharacter ? 2 : 1);
         ImGui.TableHeadersRow();

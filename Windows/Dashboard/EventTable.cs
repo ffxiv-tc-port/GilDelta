@@ -39,14 +39,15 @@ public static class EventTable
 
         if (!ImGui.BeginTable($"##{idPrefix}table", columns, flags)) return;
 
-        ImGui.TableSetupColumn(Strings.ColumnWhen,     ImGuiTableColumnFlags.WidthFixed, 130);
+        var s = UiScale.Font;
+        ImGui.TableSetupColumn(Strings.ColumnWhen,     ImGuiTableColumnFlags.WidthFixed, 130 * s);
         if (showCharacter)
-            ImGui.TableSetupColumn(Strings.CharacterLabel, ImGuiTableColumnFlags.WidthFixed, 150);
-        ImGui.TableSetupColumn(Strings.ColumnCategory, ImGuiTableColumnFlags.WidthFixed, 130);
+            ImGui.TableSetupColumn(Strings.CharacterLabel, ImGuiTableColumnFlags.WidthFixed, 150 * s);
+        ImGui.TableSetupColumn(Strings.ColumnCategory, ImGuiTableColumnFlags.WidthFixed, 130 * s);
         ImGui.TableSetupColumn(Strings.ColumnWallet,   ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn(Strings.ColumnAmount,   ImGuiTableColumnFlags.WidthFixed, 110);
+        ImGui.TableSetupColumn(Strings.ColumnAmount,   ImGuiTableColumnFlags.WidthFixed, 110 * s);
         if (showActions)
-            ImGui.TableSetupColumn(Strings.ColumnActions, ImGuiTableColumnFlags.WidthFixed, 80);
+            ImGui.TableSetupColumn(Strings.ColumnActions, ImGuiTableColumnFlags.WidthFixed, 80 * s);
         ImGui.TableHeadersRow();
 
         GilEvent? pressed = null;

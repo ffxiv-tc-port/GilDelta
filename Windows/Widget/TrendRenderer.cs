@@ -31,8 +31,9 @@ public sealed class TrendRenderer : IWidgetRenderer
         var spark = Sparkline(ctx);
         if (spark.Length > 1)
         {
+            var s = UiScale.Font;
             ImGui.PushStyleColor(ImGuiCol.PlotLines, ctx.Theme.PositiveDelta);
-            ImGui.PlotLines("##spark", new ReadOnlySpan<float>(spark), spark.Length, "", float.MaxValue, float.MaxValue, new System.Numerics.Vector2(220, 32), sizeof(float));
+            ImGui.PlotLines("##spark", new ReadOnlySpan<float>(spark), spark.Length, "", float.MaxValue, float.MaxValue, new System.Numerics.Vector2(220 * s, 32 * s), sizeof(float));
             ImGui.PopStyleColor();
         }
 

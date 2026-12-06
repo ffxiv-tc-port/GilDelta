@@ -55,11 +55,12 @@ public sealed class DailyTab : IDashboardTab
             return;
         }
 
-        ImGui.TableSetupColumn(Strings.DailyColumnDate,   ImGuiTableColumnFlags.WidthFixed, 100);
-        ImGui.TableSetupColumn(Strings.DailyColumnEvents, ImGuiTableColumnFlags.WidthFixed, 70);
+        var s = UiScale.Font;
+        ImGui.TableSetupColumn(Strings.DailyColumnDate,   ImGuiTableColumnFlags.WidthFixed, 100 * s);
+        ImGui.TableSetupColumn(Strings.DailyColumnEvents, ImGuiTableColumnFlags.WidthFixed, 70 * s);
         ImGui.TableSetupColumn(Strings.DailyColumnNet,    ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn(Strings.DailyColumnOpen,   ImGuiTableColumnFlags.WidthFixed, 120);
-        ImGui.TableSetupColumn(Strings.DailyColumnClose,  ImGuiTableColumnFlags.WidthFixed, 120);
+        ImGui.TableSetupColumn(Strings.DailyColumnOpen,   ImGuiTableColumnFlags.WidthFixed, 120 * s);
+        ImGui.TableSetupColumn(Strings.DailyColumnClose,  ImGuiTableColumnFlags.WidthFixed, 120 * s);
         ImGui.TableHeadersRow();
 
         for (var i = 0; i < rows.Count; i++)

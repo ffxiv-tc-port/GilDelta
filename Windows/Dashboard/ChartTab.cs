@@ -119,7 +119,7 @@ public sealed class ChartTab : IDashboardTab
         var index = Array.IndexOf(values, _config.ChartRangeDays);
         if (index < 0) index = 0;   // a hand-edited value falls back to Auto
 
-        ImGui.SetNextItemWidth(120);
+        ImGui.SetNextItemWidth(120 * UiScale.Font);
         if (ImGui.Combo(Strings.ChartRangeLabel, ref index, labels, labels.Length))
             _config.ChartRangeDays = values[index];
 

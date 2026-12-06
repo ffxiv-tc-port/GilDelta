@@ -27,7 +27,8 @@ public sealed class BreakdownTab : IDashboardTab
     public void Draw(DashboardContext ctx)
     {
         var periods = Periods;
-        ImGui.SetNextItemWidth(120);
+        var s = UiScale.Font;
+        ImGui.SetNextItemWidth(120 * s);
         ImGui.Combo("##period", ref _periodIndex, periods, periods.Length);
 
         var (from, to) = PeriodWindow(ctx.Now, _periodIndex);
@@ -50,9 +51,9 @@ public sealed class BreakdownTab : IDashboardTab
         if (ImGui.BeginTable("##breakdown", 3,
             ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
         {
-            ImGui.TableSetupColumn("category", ImGuiTableColumnFlags.WidthFixed, 160);
+            ImGui.TableSetupColumn("category", ImGuiTableColumnFlags.WidthFixed, 160 * s);
             ImGui.TableSetupColumn("bar",      ImGuiTableColumnFlags.WidthStretch);
-            ImGui.TableSetupColumn("amount",   ImGuiTableColumnFlags.WidthFixed, 130);
+            ImGui.TableSetupColumn("amount",   ImGuiTableColumnFlags.WidthFixed, 130 * s);
 
             for (var i = 0; i < ordered.Count; i++)
             {
@@ -91,9 +92,9 @@ public sealed class BreakdownTab : IDashboardTab
                 var width = ImGui.GetContentRegionAvail().X * ratio;
                 var p0 = ImGui.GetCursorScreenPos();
                 ImGui.GetWindowDrawList().AddRectFilled(
-                    p0, new System.Numerics.Vector2(p0.X + width, p0.Y + 14),
+                    p0, new System.Numerics.Vector2(p0.X + width, p0.Y + 14 * s),
                     ImGui.ColorConvertFloat4ToU32(barColor));
-                ImGui.Dummy(new System.Numerics.Vector2(0, 16));
+                ImGui.Dummy(new System.Numerics.Vector2(0, 16 * s));
 
                 ImGui.TableNextColumn();
                 ImGui.PushStyleColor(ImGuiCol.Text, kv.Value >= 0 ? ctx.Theme.PositiveDelta : ctx.Theme.NegativeDelta);

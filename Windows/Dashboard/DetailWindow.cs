@@ -30,12 +30,18 @@ public sealed class DetailWindow : Window
     {
         _ctxProvider = ctxProvider;
 
-        Size = new Vector2(600, 420);
         SizeCondition = ImGuiCond.FirstUseEver;
+    }
+
+    public override void PreDraw()
+    {
+        base.PreDraw();
+        var k = UiScale.WindowSize;
+        Size = new Vector2(600, 420) * k;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(360, 200),
-            MaximumSize = new Vector2(1600, 1200),
+            MinimumSize = new Vector2(360, 200) * k,
+            MaximumSize = new Vector2(1600, 1200) * k,
         };
     }
 

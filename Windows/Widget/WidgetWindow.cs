@@ -80,7 +80,7 @@ public sealed class WidgetWindow : Window
         else
             Flags &= ~ImGuiWindowFlags.NoMove;
 
-        var defaultPos = new Vector2(ImGui.GetIO().DisplaySize.X - 280, 80);
+        var defaultPos = new Vector2(ImGui.GetIO().DisplaySize.X - 280 * UiScale.Font, 80);
         if (_resetPosition)
         {
             _resetPosition = false;

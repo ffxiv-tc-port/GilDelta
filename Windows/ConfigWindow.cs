@@ -19,8 +19,13 @@ public sealed class ConfigWindow : Window
     {
         _config = config;
         _resetWidgetPosition = resetWidgetPosition;
-        Size = new System.Numerics.Vector2(420, 360);
         SizeCondition = ImGuiCond.FirstUseEver;
+    }
+
+    public override void PreDraw()
+    {
+        base.PreDraw();
+        Size = new System.Numerics.Vector2(420, 360) * UiScale.WindowSize;
     }
 
     public override void Draw()

@@ -42,12 +42,25 @@ public sealed class DashboardWindow : Window
         _tabs        = tabs.ToDictionary(t => t.Identity);
         _ctxProvider = ctxProvider;
 
-        Size          = config.DashboardSize;
+        _baseSize     = config.DashboardSize;
         SizeCondition = ImGuiCond.FirstUseEver;
+    }
+
+    /// <summary>
+    /// The first-use size at the stock 16 px font. OnClose saves this rather than <c>Size</c>:
+    /// <c>Size</c> is it already scaled, and saving that would scale it again on every load.
+    /// </summary>
+    private readonly Vector2 _baseSize;
+
+    public override void PreDraw()
+    {
+        base.PreDraw();
+        var k = UiScale.WindowSize;
+        Size = _baseSize * k;
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(480, 320),
-            MaximumSize = new Vector2(1600, 1200),
+            MinimumSize = new Vector2(480, 320) * k,
+            MaximumSize = new Vector2(1600, 1200) * k,
         };
     }
 
@@ -135,7 +148,7 @@ public sealed class DashboardWindow : Window
         var index = values.IndexOf(_config.DashboardCharacter ?? CharacterScope.FollowCurrent);
         if (index < 0) index = 0;
 
-        ImGui.SetNextItemWidth(240);
+        ImGui.SetNextItemWidth(240 * UiScale.Font);
         if (ImGui.Combo(Strings.CharacterLabel, ref index, labels.ToArray(), labels.Count))
             _config.DashboardCharacter = values[index];
 
@@ -164,5 +177,5 @@ public sealed class DashboardWindow : Window
         return string.Join("\n", parts);
     }
 
-    public override void OnClose() => _config.DashboardSize = Size ?? _config.DashboardSize;
+    public override void OnClose() => _config.DashboardSize = _baseSize;
 }
