@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Dalamud.Bindings.ImGui;
 using GilDelta.Events;
@@ -17,6 +18,12 @@ public sealed class BreakdownTab : IDashboardTab
     };
     private int _periodIndex = 1;
 
+    // The sorted rows, rebuilt only when NetByCategory hands back a different result
+    // (it memoises per context and window, so the same instance means the same figures).
+    private IReadOnlyDictionary<GilEventCategory, long>? _orderedFrom;
+    private List<KeyValuePair<GilEventCategory, long>> _ordered = new();
+    private long _max;
+
     public void Draw(DashboardContext ctx)
     {
         var periods = Periods;
@@ -31,8 +38,14 @@ public sealed class BreakdownTab : IDashboardTab
             return;
         }
 
-        var max = grouped.Values.Select(Math.Abs).DefaultIfEmpty(1L).Max();
-        var ordered = grouped.OrderByDescending(kv => Math.Abs(kv.Value)).ToList();
+        if (!ReferenceEquals(grouped, _orderedFrom))
+        {
+            _orderedFrom = grouped;
+            _max = grouped.Values.Select(Math.Abs).DefaultIfEmpty(1L).Max();
+            _ordered = grouped.OrderByDescending(kv => Math.Abs(kv.Value)).ToList();
+        }
+        var max = _max;
+        var ordered = _ordered;
 
         if (ImGui.BeginTable("##breakdown", 3,
             ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))

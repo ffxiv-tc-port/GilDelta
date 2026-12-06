@@ -74,6 +74,29 @@ public class DashboardContextTests
         Assert.Equal(50_000, grouped[GilEventCategory.Misc]);
     }
 
+    [Fact]
+    public void NetByCategory_answers_a_repeated_window_from_the_cache()
+    {
+        var ctx = new DashboardContext(
+            wallets: Array.Empty<GilDelta.Wallet.Wallet>(),
+            events: new[]
+            {
+                E(Now, +300, GilEventCategory.RetainerSale),
+                E(Now.AddDays(-3), -100, GilEventCategory.Repair),
+            },
+            now: Now,
+            theme: MidnightCoin.Instance);
+
+        var week = ctx.NetByCategory(Now.AddDays(-7), Now);
+        Assert.Same(week, ctx.NetByCategory(Now.AddDays(-7), Now));
+
+        // A different window is its own answer, not the cached one.
+        var day = ctx.NetByCategory(Now.AddDays(-1), Now);
+        Assert.NotSame(week, day);
+        Assert.False(day.ContainsKey(GilEventCategory.Repair));
+        Assert.Equal(-100, week[GilEventCategory.Repair]);
+    }
+
     /// <summary>
     /// 🔴 The property the balance tab rests on: the rows it draws ARE the list the
     /// total was summed over. Total is computed over Wallets, Wallets is derived from

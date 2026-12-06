@@ -10,7 +10,7 @@ namespace GilDelta.Windows.Dashboard;
 /// The records behind whichever figure was last clicked on the dashboard.
 /// A window of its own rather than a popup: a popup dies the moment the user clicks
 /// anything, and a window stays put so two days can be compared without reopening.
-/// 🔴 It rebuilds from the live context every frame instead of holding the row list it
+/// 🔴 It rebuilds from the live context whenever that changes instead of holding the row list it
 /// was opened with. The exclude button lives in here, and a snapshot would go on showing
 /// a record as counted after the user had just thrown it out.
 /// </summary>
@@ -18,6 +18,12 @@ public sealed class DetailWindow : Window
 {
     private readonly Func<DashboardContext?> _ctxProvider;
     private DetailQuery? _query;
+
+    // The last result and what it was built from. A context is never mutated (a change in
+    // the data hands out a new one), so the same pair gives the same rows.
+    private DashboardContext? _resultCtx;
+    private DetailQuery? _resultQuery;
+    private DetailResult? _result;
 
     public DetailWindow(Func<DashboardContext?> ctxProvider)
         : base($"GilDelta {Strings.DetailTitle}##gildelta-detail", ImGuiWindowFlags.None)
@@ -71,8 +77,7 @@ public sealed class DetailWindow : Window
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.ExcludeFcChestHelp);
         }
 
-        var result = DetailSelection.Build(
-            ctx.Events, ctx.Excluded, DetailSelection.Refresh(ctx, query));
+        var result = ResultFor(ctx, query);
 
         DrawTotalLine(ctx, result);
         DrawReconciliation(ctx, result);
@@ -91,6 +96,18 @@ public sealed class DetailWindow : Window
         }
 
         EventTable.Draw(ctx, result.Rows, "gddetail", scrollY: true);
+    }
+
+    private DetailResult ResultFor(DashboardContext ctx, DetailQuery query)
+    {
+        if (_result is { } cached && ReferenceEquals(ctx, _resultCtx) && ReferenceEquals(query, _resultQuery))
+            return cached;
+
+        var result = DetailSelection.Build(ctx.Events, ctx.Excluded, DetailSelection.Refresh(ctx, query));
+        _resultCtx = ctx;
+        _resultQuery = query;
+        _result = result;
+        return result;
     }
 
     private static void DrawTotalLine(DashboardContext ctx, DetailResult result)

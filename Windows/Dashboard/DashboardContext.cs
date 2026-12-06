@@ -175,9 +175,15 @@ public sealed class DashboardContext
         return sum;
     }
 
-    /// <summary>Net gil change in [from, to], grouped by category.</summary>
+    /// <summary>
+    /// Net gil change in [from, to], grouped by category. Memoised per window: the context
+    /// is immutable and replaced when its data changes, and the breakdown tab and the
+    /// detail view ask for the same windows every frame. Draw thread only.
+    /// </summary>
     public IReadOnlyDictionary<GilEventCategory, long> NetByCategory(DateTimeOffset from, DateTimeOffset to)
     {
+        if (_netByCategory.TryGetValue((from, to), out var cached)) return cached;
+
         var dict = new Dictionary<GilEventCategory, long>();
         foreach (var ev in Events)
         {
@@ -185,6 +191,11 @@ public sealed class DashboardContext
             dict.TryGetValue(ev.Category, out var prev);
             dict[ev.Category] = prev + ev.Amount;
         }
+
+        if (_netByCategory.Count >= 8) _netByCategory.Clear();
+        _netByCategory[(from, to)] = dict;
         return dict;
     }
+
+    private readonly Dictionary<(DateTimeOffset, DateTimeOffset), IReadOnlyDictionary<GilEventCategory, long>> _netByCategory = new();
 }

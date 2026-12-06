@@ -20,6 +20,9 @@ public sealed class DailyTab : IDashboardTab
     public DashboardTab Identity => DashboardTab.Daily;
     public string Title => Strings.TabDaily;
 
+    private DashboardContext? _rowsFor;
+    private List<DailySummary> _rows = new();
+
     public void Draw(DashboardContext ctx)
     {
         if (ctx.ExcludeFreeCompanyChest)
@@ -37,7 +40,13 @@ public sealed class DailyTab : IDashboardTab
         DrawTotalsLine(ctx);
 
         // Newest first: the day a user wants is almost always the one that just ended.
-        var rows = ctx.Daily.OrderByDescending(r => r.Date).ToList();
+        // Sorted once per context (it is replaced whenever the book changes), not per frame.
+        if (!ReferenceEquals(ctx, _rowsFor))
+        {
+            _rowsFor = ctx;
+            _rows = ctx.Daily.OrderByDescending(r => r.Date).ToList();
+        }
+        var rows = _rows;
 
         if (!ImGui.BeginTable("##daily", 5,
                 ImGuiTableFlags.RowBg | ImGuiTableFlags.Borders |

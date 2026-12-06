@@ -6,7 +6,7 @@ namespace GilDelta.Windows.Dashboard;
 /// <summary>
 /// "Which records add up to the number I just clicked on." Either a whole local day or
 /// a category inside a time window, expressed as a predicate over the event list rather
-/// than a pre-built list - the list is rebuilt from the live context every frame.
+/// than a pre-built list - the list is rebuilt whenever the live context changes.
 /// 🔴 A day is matched with <see cref="DailyLedger.LocalDayOf"/>, NOT a from/to window:
 /// the settlement book buckets an event by the wall clock the event itself carried, so a
 /// window built from the viewer's offset puts records on the wrong side of midnight.

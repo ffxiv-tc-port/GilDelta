@@ -51,52 +51,69 @@ public static class EventTable
 
         GilEvent? pressed = null;
 
-        for (var i = 0; i < rows.Count; i++)
+        // Only the visible rows are laid out; the clipper is freed whatever happens.
+        var clipper = ImGui.ImGuiListClipper();
+        try
         {
-            var ev = rows[i];
-
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            ImGui.PushStyleColor(ImGuiCol.Text, ctx.Theme.TextMuted);
-            ImGui.TextUnformatted(ev.Timestamp.ToString("MM-dd HH:mm:ss"));
-            ImGui.PopStyleColor();
-
-            if (showCharacter)
+            clipper.Begin(rows.Count);
+            while (clipper.Step())
             {
-                ImGui.TableNextColumn();
-                Text(ctx, ev, ctx.LabelFor(ev.ContentId), ctx.Theme.TextPrimary);
+                for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+                    DrawRow(ctx, rows[i], i, idPrefix, showCharacter, showActions, ref pressed);
             }
-
-            ImGui.TableNextColumn();
-            // An excluded row says so in the category cell, where the button already is,
-            // instead of relying on the greyed-out colour alone.
-            var category = ev.Suspect
-                ? $"{CategoryLabel(ev.Category)} ({Strings.TimelineExcludedRow})"
-                : CategoryLabel(ev.Category);
-            Text(ctx, ev, category, ctx.Theme.TextAccent);
-            if (!string.IsNullOrEmpty(ev.Note) && ImGui.IsItemHovered())
-                ImGui.SetTooltip(ev.Note);
-
-            ImGui.TableNextColumn();
-            Text(ctx, ev, WalletLabel(ev), ctx.Theme.TextPrimary);
-
-            ImGui.TableNextColumn();
-            Text(ctx, ev, $"{ev.Amount:+#,0;-#,0;0}",
-                ev.Amount >= 0 ? ctx.Theme.PositiveDelta : ctx.Theme.NegativeDelta);
-
-            if (!showActions) continue;
-
-            ImGui.TableNextColumn();
-            // The index keeps the button ids apart; two rows can otherwise be identical.
-            var label = ev.Suspect ? Strings.TimelineRestore : Strings.TimelineExclude;
-            if (ImGui.SmallButton($"{label}##{idPrefix}{i}")) pressed = ev;
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(ev.Suspect ? Strings.TimelineRestoreHelp : Strings.TimelineExcludeHelp);
+        }
+        finally
+        {
+            clipper.End();
+            clipper.Destroy();
         }
 
         ImGui.EndTable();
 
         if (pressed is { } target) ctx.ToggleExcluded!(target);
+    }
+
+    private static void DrawRow(
+        DashboardContext ctx, GilEvent ev, int i, string idPrefix, bool showCharacter, bool showActions,
+        ref GilEvent? pressed)
+    {
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        ImGui.PushStyleColor(ImGuiCol.Text, ctx.Theme.TextMuted);
+        ImGui.TextUnformatted(ev.Timestamp.ToString("MM-dd HH:mm:ss"));
+        ImGui.PopStyleColor();
+
+        if (showCharacter)
+        {
+            ImGui.TableNextColumn();
+            Text(ctx, ev, ctx.LabelFor(ev.ContentId), ctx.Theme.TextPrimary);
+        }
+
+        ImGui.TableNextColumn();
+        // An excluded row says so in the category cell, where the button already is,
+        // instead of relying on the greyed-out colour alone.
+        var category = ev.Suspect
+            ? $"{CategoryLabel(ev.Category)} ({Strings.TimelineExcludedRow})"
+            : CategoryLabel(ev.Category);
+        Text(ctx, ev, category, ctx.Theme.TextAccent);
+        if (!string.IsNullOrEmpty(ev.Note) && ImGui.IsItemHovered())
+            ImGui.SetTooltip(ev.Note);
+
+        ImGui.TableNextColumn();
+        Text(ctx, ev, WalletLabel(ev), ctx.Theme.TextPrimary);
+
+        ImGui.TableNextColumn();
+        Text(ctx, ev, $"{ev.Amount:+#,0;-#,0;0}",
+            ev.Amount >= 0 ? ctx.Theme.PositiveDelta : ctx.Theme.NegativeDelta);
+
+        if (!showActions) return;
+
+        ImGui.TableNextColumn();
+        // The index keeps the button ids apart; two rows can otherwise be identical.
+        var label = ev.Suspect ? Strings.TimelineRestore : Strings.TimelineExclude;
+        if (ImGui.SmallButton($"{label}##{idPrefix}{i}")) pressed = ev;
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(ev.Suspect ? Strings.TimelineRestoreHelp : Strings.TimelineExcludeHelp);
     }
 
     /// <summary>
