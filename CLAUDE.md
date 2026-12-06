@@ -30,7 +30,7 @@ Notes for future agents working on GilDelta.
 ## Project at a glance
 
 - **Type:** Dalamud plugin (FFXIV). Upstream `main`: API 15 / `Dalamud.NET.Sdk/15.0.0`. **This `tc-7.30` branch: API 13 / `Dalamud.NET.Sdk/13.0.0` / .NET 9.**
-- **Goal:** read-only gil tracker — observe gil changes across self / retainers / FC chest, classify each into a category (`SubmarineReturn`, `RetainerSale`, `NpcShopBuy`, etc.), persist as JSONL, surface through a configurable always-on widget plus a five-tab dashboard.
+- **Goal:** read-only gil tracker — observe gil changes across self / retainers / FC chest, classify each into a category (`SubmarineReturn`, `RetainerSale`, `NpcShopBuy`, etc.), persist as JSONL, surface through a configurable always-on widget plus a six-tab dashboard (Timeline / Chart / Breakdown / Heatmap / Daily / Balances).
 - **Read-only invariant.** No game-state writes anywhere. WalletReader only reads from FFXIVClientStructs; if a future task needs to call any "Execute"/"Send"/"Set" API, stop and confirm scope with the user.
 
 ## Code map
@@ -67,10 +67,12 @@ GilDelta/
 │   ├── WalletOrigin.cs                # a wallet + which character read it, when, and whether it is this frame
 │   ├── AddonProbe.cs                  # checks which Watched addons are loaded
 │   └── AddonStateTracker.cs           # rolling history of seen addons (window = Configuration.AddonRecencySeconds)
+├── Diagnostics/
+│   └── FaultLog.cs                    # per-frame read failures: first of each type in full, then an hourly count; backs off after 3 in a row
 ├── Ipc/
 │   └── GilDeltaIpc.cs                 # provider side; registers GilDelta.Hint
 ├── Events/
-│   ├── GilEventCategory.cs            # 11-member enum, persisted BY NAME (see the doc comment)
+│   ├── GilEventCategory.cs            # 14-member enum, persisted BY NAME (see the doc comment)
 │   ├── GilEvent.cs                    # sealed record (Timestamp, Wallet, Amount, Category, Note)
 │   ├── GilHint.cs                     # one IPC hint (Category + Note + ExpiresAt)
 │   ├── IHintSource.cs                 # the destructive TryConsume the rules see
@@ -104,6 +106,7 @@ GilDelta/
 ├── Windows/
 │   ├── ConfigWindow.cs                # General (incl. FC-chest exclusion) / Widget / Dashboard / Data
 │   ├── ViewCache.cs                   # a built widget/dashboard context + the ViewInputs it was built from
+│   ├── UiScale.cs                     # hard-coded sizes are for the stock 16 px font; Window.Size/SizeConstraints use WindowSize (Dalamud re-applies GlobalScale)
 │   ├── Widget/
 │   │   ├── WidgetContext.cs           # totals + per-source breakdown + today/week/month; Wallets is DERIVED from Origins
 │   │   ├── TotalHotspot.cs            # makes the total clickable in every density (-> dashboard, Daily tab)
@@ -118,7 +121,7 @@ GilDelta/
 │       ├── DashboardContext.cs        # daily/weekly bucketing + NetByCategory
 │       ├── IDashboardTab.cs           # interface keyed by DashboardTab
 │       ├── DashboardWindow.cs         # tab bar; honors DefaultTab on first open, or ShowTab() from a caller
-│       ├── TimelineTab.cs             # last 200 events, reverse chronological
+│       ├── TimelineTab.cs             # newest first, 200 per page ("show more" adds the next 200)
 │       ├── ChartTab.cs                # hand-drawn wealth line + daily-net bars (NOT PlotLines)
 │       ├── ChartScale.cs              # the chart's two arithmetic decisions, ImGui-free so it is testable
 │       ├── DailyTab.cs                # one row per settled local day
@@ -132,7 +135,7 @@ GilDelta/
 │   ├── icon.svg                       # source design (G monogram on a gold coin)
 │   └── icon.png                       # 512×512 deliverable; needs sRGB+gAMA+pHYs chunks
 ├── tests/GilDelta.Tests/              # xUnit; pure-logic only (no Dalamud refs)
-└── .github/workflows/release.yml      # auto-attaches latest.zip on release publish
+└── .github/workflows/release.yml      # workflow_dispatch only, triggered by DalamudPluginsTC's release_plugin.py; GitHub-hosted runner
 ```
 
 ## Game-side wiring (FFXIVClientStructs APIs we use)
@@ -177,9 +180,9 @@ These are the deviations that cost hours during Plan 1 / 2 / 3:
 
 `Plugin.HandleDiff` runs every wallet diff through `Inferrer.Classify(diff, ctx)` where `ctx.OpenAddons` is the **rolling union** of addons seen within `Configuration.AddonRecencySeconds` (default 10, clamped 1..60) — not just "open right now". This catches the "Shop closed before WalletWatcher detected the next-tick gil change" race. Implementation lives in `AddonStateTracker`; the window is a slider on the settings window's Data tab.
 
-Each classified event also writes a one-line breadcrumb at `IPluginLog.Information` level:
+Each classified event also writes a one-line breadcrumb at `IPluginLog.Debug` level (the Information-level trace is `DiffLogSummary`: one line per character per window, with count and net per category):
 ```
-Diff Self() +150 -> NpcShopSell; recentAddons=[Shop]
+Diff Self() +150 -> NpcShopSell; cid=<contentId>; recentAddons=[Shop]; hintsLeft=0
 ```
 Useful for `/xllog` post-mortem when a misclassification is reported. Prefer adding tests + tightening rules over expanding `AddonProbe.Watched`.
 
@@ -231,7 +234,7 @@ weaker signal than "a plugin said what it just did".
 
 ## Persistence
 
-- One JSONL file per character at `%AppData%\XIVLauncher\pluginConfigs\GilDelta\events\<contentId>.jsonl`,
+- One JSONL file per character at `<GetPluginConfigDirectory()>\events\<contentId>.jsonl` (on the TC launcher this fleet targets: `%AppData%\FFXIVSimpleLauncher\Dalamud\Config\pluginConfigs\GilDelta\events\`, not under `XIVLauncher`),
   managed by `EventStoreSet` (one `EventStore` per content id, created on demand).
 - Schema: `{"v":1,"ts":"<iso>","wallet":{"kind":"...","id":"..."},"amount":<long>,"category":"...","note":"rule=<RuleName>; ...","cid":<ulong>}`.
   - 🔴 **`v` stays 1 even though `cid` was added later, on purpose.** `cid` is optional and
@@ -361,17 +364,17 @@ dotnet build -c Release
 dotnet test
 ```
 
-xUnit project at `tests/GilDelta.Tests/`. Pure-logic only — no Dalamud references. 🔴 That is a hard runtime constraint, not a style rule: a test that touches any Dalamud type dies with `FileNotFoundException: Could not load file or assembly 'Dalamud, Version=13.0.0.16'`. `Configuration` counts, because it implements `IPluginConfiguration` - so a helper that needs testing takes its own plain struct instead of the config object (see `WidgetHideSettings`). ImGui rendering is verified in-game, not by tests. Current count (tc-7.20, 2026-11): 436 test cases - run `dotnet test` for the live number - covering Wallet types, Inferrer + every rule, RuleChain integration, EventStore (append/load/reclassify), EventLog, WidgetContext, BalanceRows, WidgetVisibility, DashboardContext, DailySummary, DailyLedger, WalletExclusion, ChartScale.
+xUnit project at `tests/GilDelta.Tests/`. Pure-logic only — no Dalamud references. 🔴 That is a hard runtime constraint, not a style rule: a test that touches any Dalamud type dies with `FileNotFoundException: Could not load file or assembly 'Dalamud, Version=13.0.0.16'`. `Configuration` counts, because it implements `IPluginConfiguration` - so a helper that needs testing takes its own plain struct instead of the config object (see `WidgetHideSettings`). ImGui rendering is verified in-game, not by tests. Run `dotnet test` for the live count (459 on tc-7.30 after the 12-06 review fixes); covering Wallet types, Inferrer + every rule, RuleChain integration, EventStore (append/load/reclassify), EventLog, WidgetContext, BalanceRows, WidgetVisibility, DashboardContext, DailySummary, DailyLedger, WalletExclusion, ChartScale.
 
 ## Distribution
 
-- Index repo: [`yagi2/dalamud-plugins`](https://github.com/yagi2/dalamud-plugins). End users add the index URL to Dalamud once and get every yagi2 plugin in their installer. New release = bump `AssemblyVersion`/`Changelog` in that repo's `repo.json`.
-- Release artifacts: GHA workflow at `.github/workflows/release.yml` triggers on `release: published`, builds on `windows-latest`, downloads Dalamud reference assemblies from `https://goatcorp.github.io/dalamud-distrib/latest.zip` (stable, NOT `stg/`), uploads `bin/Release/GilDelta/latest.zip` via `gh release upload --clobber`.
+- This branch ships through the fleet feed (`ffxiv-tc-port/DalamudPluginsTC`, `repo.json`), not yagi2's index. Releases are cut by `scripts/release_plugin.py GilDelta` in that repo, which dispatches `.github/workflows/release.yml` here.
+- `release.yml` is `workflow_dispatch` only, runs on a GitHub-hosted `windows-latest` runner, downloads the pinned Dalamud reference assemblies from the `ffxiv-tc-port/Dalamud` release named in `$pinUrl` (with a sha256 check), and attaches `GilDelta.zip` (asset name = InternalName) via `softprops/action-gh-release`.
+- Upstream (`yagi2/dalamud-plugins`, release on `release: published`, goatcorp `latest.zip`) is a different pipeline; do not copy its steps here.
 
 ## Reference plugins
 
-- `..\RepeatBuy` — yagi2's first Dalamud plugin. Same Dalamud SDK 15. Uses an older addon-driven flow (single command) without any DI surface; useful for csproj/manifest reference only.
-- `..\Restocker` — yagi2's second plugin. Larger codebase, similar shape to GilDelta. Particularly useful for ImGui binding patterns and the icon convention.
+- Upstream mentions `..\RepeatBuy` and `..\Restocker` (yagi2's other plugins, SDK 15). Neither is part of this fleet or checked out next to this repo.
 
 ## What not to do
 
