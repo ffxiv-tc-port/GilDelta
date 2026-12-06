@@ -31,6 +31,14 @@ public sealed class GilHintStore : IHintSource
     /// <summary>Hints kept waiting for a matching wallet change at any one time.</summary>
     public const int MaxActiveHints = 64;
 
+    /// <summary>A note is stored in the event file and shown in a tooltip; longer ones are cut.</summary>
+    public const int MaxNoteLength = 200;
+
+    /// <summary>Distinct unknown categories logged one by one; past this they are only counted.</summary>
+    public const int MaxUnknownReported = 64;
+
+    private const int MaxReportedCategoryLength = 64;
+
     private readonly ConcurrentQueue<GilHint> _pending = new();
     private readonly ConcurrentDictionary<string, byte> _unknownReported = new(StringComparer.Ordinal);
 
@@ -40,6 +48,10 @@ public sealed class GilHintStore : IHintSource
     private readonly Func<DateTimeOffset> _clock;
     private readonly Action<string>? _log;
     private int _pendingCount;
+    private int _unknownUnreported;
+
+    /// <summary>Unknown-category submissions not logged because the cap was reached.</summary>
+    public int UnknownUnreported => Volatile.Read(ref _unknownUnreported);
 
     /// <param name="clock">Injectable so tests can age hints without sleeping.</param>
     /// <param name="log">
@@ -71,14 +83,7 @@ public sealed class GilHintStore : IHintSource
 
         if (!TryParseCategory(category, out var parsed))
         {
-            // Once per distinct bad value. A consumer looping on a typo would
-            // otherwise write one log line per call, which is how a diagnostic
-            // becomes the thing that needs diagnosing.
-            if (_unknownReported.TryAdd(category, 0))
-            {
-                _log?.Invoke(
-                    $"GilDelta: 收到未知的分類提示「{category}」，已忽略。可接受的值：{string.Join(", ", AcceptedCategories)}");
-            }
+            ReportUnknown(category);
             return false;
         }
 
@@ -88,9 +93,34 @@ public sealed class GilHintStore : IHintSource
         Interlocked.Increment(ref _pendingCount);
 
         if (ttlMs > MaxTtlMs) ttlMs = MaxTtlMs;
-        _pending.Enqueue(new GilHint(parsed, note ?? string.Empty,
-            _clock() + TimeSpan.FromMilliseconds(ttlMs)));
+        note ??= string.Empty;
+        if (note.Length > MaxNoteLength) note = note[..MaxNoteLength];
+        _pending.Enqueue(new GilHint(parsed, note, _clock() + TimeSpan.FromMilliseconds(ttlMs)));
         return true;
+    }
+
+    /// <summary>
+    /// Once per distinct bad value, up to <see cref="MaxUnknownReported"/> values. A
+    /// consumer looping on a typo - or on ever-new strings - would otherwise write one
+    /// log line per call, which is how a diagnostic becomes the thing that needs diagnosing.
+    /// </summary>
+    private void ReportUnknown(string category)
+    {
+        if (category.Length > MaxReportedCategoryLength) category = category[..MaxReportedCategoryLength];
+        if (_unknownReported.ContainsKey(category)) return;
+
+        if (_unknownReported.Count >= MaxUnknownReported)
+        {
+            if (Interlocked.Increment(ref _unknownUnreported) == 1)
+                _log?.Invoke($"GilDelta: 未知的分類提示已超過 {MaxUnknownReported} 種，之後不再逐一記錄");
+            return;
+        }
+
+        if (_unknownReported.TryAdd(category, 0))
+        {
+            _log?.Invoke(
+                $"GilDelta: 收到未知的分類提示「{category}」，已忽略。可接受的值：{string.Join(", ", AcceptedCategories)}");
+        }
     }
 
     private static bool TryParseCategory(string category, out GilEventCategory parsed)

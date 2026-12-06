@@ -271,4 +271,29 @@ public class GilHintStoreTests
 
         Assert.Equal(0, store.ActiveCount);
     }
+
+    [Fact]
+    public void An_overlong_note_is_cut_to_the_limit()
+    {
+        var clock = new FakeClock();
+        var store = new GilHintStore(clock.Read);
+
+        Assert.True(store.Submit("Teleport", new string('x', 10_000), 10_000));
+
+        Assert.True(store.TryConsume(SelfSpend(25, clock.Now), out var hint));
+        Assert.Equal(GilHintStore.MaxNoteLength, hint.Note.Length);
+    }
+
+    [Fact]
+    public void Unknown_categories_past_the_cap_are_counted_not_logged()
+    {
+        var log = new List<string>();
+        var store = new GilHintStore(log: log.Add);
+
+        for (var i = 0; i < 100; i++) store.Submit($"Unknown{i}", "", 10_000);
+
+        // One line per category up to the cap, plus the single "no longer listing" line.
+        Assert.Equal(GilHintStore.MaxUnknownReported + 1, log.Count);
+        Assert.Equal(100 - GilHintStore.MaxUnknownReported, store.UnknownUnreported);
+    }
 }
