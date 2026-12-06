@@ -359,20 +359,80 @@ public class WalletSnapshotStoreTests
     }
 
     [Fact]
-    public void An_unreadable_row_still_counts_as_an_answer_for_its_kind()
+    public void A_chest_never_read_stays_unknown()
     {
-        // "I can see the chest but not into it" is an answer. It must replace the old
-        // figure rather than being treated as a section the game skipped, or the chest
-        // could never go back to "?" once it had been read once.
+        var store = new WalletSnapshotStore();
+        store.Update(1001, new[] { Unknown(WalletKind.FreeCompanyChest, "Guild") }, T0);
+        store.Update(1001, new[] { Unknown(WalletKind.FreeCompanyChest, "Guild") }, T0.AddMinutes(1));
+
+        Assert.True(store.TryGet(1001, out var snapshot));
+        Assert.Null(Assert.Single(snapshot.Wallets).Amount);
+        Assert.True(snapshot.HasUnknown);
+    }
+
+    [Fact]
+    public void A_chest_that_turns_unreadable_keeps_its_last_figure_and_says_when()
+    {
+        // The chest is unreadable away from the company house; dropping a figure we had
+        // would make the account total and the day's opening / closing jump by it.
         var store = new WalletSnapshotStore();
         store.Update(1001, new[] { W(WalletKind.FreeCompanyChest, "Guild", 50_000) }, T0);
 
         store.Update(1001, new[] { Unknown(WalletKind.FreeCompanyChest, "Guild") }, T0.AddMinutes(1));
+        Assert.False(store.Update(1001, new[] { Unknown(WalletKind.FreeCompanyChest, "Guild") }, T0.AddMinutes(2)));
 
         Assert.True(store.TryGet(1001, out var snapshot));
-        Assert.Single(snapshot.Wallets);
-        Assert.Null(snapshot.Wallets[0].Amount);
-        Assert.True(snapshot.HasUnknown);
+        var chest = Assert.Single(snapshot.Wallets);
+        Assert.Equal(50_000, chest.Amount);
+        Assert.Equal(T0, chest.LastKnownAt);
+        Assert.False(snapshot.HasUnknown);
+
+        // Readable again: the live figure replaces it and the stamp goes.
+        store.Update(1001, new[] { W(WalletKind.FreeCompanyChest, "Guild", 60_000) }, T0.AddMinutes(3));
+        Assert.True(store.TryGet(1001, out snapshot));
+        Assert.Null(Assert.Single(snapshot.Wallets).LastKnownAt);
+    }
+
+    [Fact]
+    public void A_different_company_does_not_inherit_the_old_chest()
+    {
+        var store = new WalletSnapshotStore();
+        store.Update(1001, new[] { W(WalletKind.FreeCompanyChest, "Guild", 50_000) }, T0);
+
+        store.Update(1001, new[] { Unknown(WalletKind.FreeCompanyChest, "NewGuild") }, T0.AddMinutes(1));
+
+        Assert.True(store.TryGet(1001, out var snapshot));
+        var chest = Assert.Single(snapshot.Wallets);
+        Assert.Equal("NewGuild", chest.Id.Identifier);
+        Assert.Null(chest.Amount);
+    }
+
+    [Fact]
+    public void A_carried_chest_figure_survives_a_save_and_load()
+    {
+        var source = new WalletSnapshotStore();
+        source.Update(1001, new[] { W(WalletKind.FreeCompanyChest, "Guild", 50_000) }, T0);
+        source.Update(1001, new[] { Unknown(WalletKind.FreeCompanyChest, "Guild") }, T0.AddMinutes(1));
+
+        var restored = new WalletSnapshotStore();
+        restored.LoadFrom(source.Serialize());
+
+        Assert.True(restored.TryGet(1001, out var snapshot));
+        Assert.Equal(T0, Assert.Single(snapshot.Wallets).LastKnownAt);
+    }
+
+    [Fact]
+    public void A_newer_reading_of_the_same_company_beats_a_carried_figure()
+    {
+        var store = new WalletSnapshotStore();
+        store.Update(1001, new[] { W(WalletKind.FreeCompanyChest, "Guild", 50_000) }, T0);
+        store.Update(2002, new[] { W(WalletKind.FreeCompanyChest, "Guild", 70_000) }, T0.AddMinutes(5));
+        // 1001 logs in last: its snapshot is the newest, but its chest figure is the oldest.
+        store.Update(1001, new[] { Unknown(WalletKind.FreeCompanyChest, "Guild") }, T0.AddMinutes(10));
+
+        var merged = WalletSnapshotStore.Merge(store.All);
+
+        Assert.Equal(70_000, Assert.Single(merged).Amount);
     }
 
     [Fact]

@@ -75,10 +75,12 @@ public sealed class DailyTab : IDashboardTab
             // breakdown plus the "click for the records" hint.
 
             ImGui.TableNextColumn();
-            DrawTotalCell(ctx, row, row.OpenFor(ctx.ExcludeFreeCompanyChest));
+            DrawTotalCell(ctx, row, row.OpenFor(ctx.ExcludeFreeCompanyChest),
+                row.OpenMissesChestFor(ctx.ExcludeFreeCompanyChest));
 
             ImGui.TableNextColumn();
-            DrawTotalCell(ctx, row, row.CloseFor(ctx.ExcludeFreeCompanyChest));
+            DrawTotalCell(ctx, row, row.CloseFor(ctx.ExcludeFreeCompanyChest),
+                row.CloseMissesChestFor(ctx.ExcludeFreeCompanyChest));
         }
 
         ImGui.EndTable();
@@ -121,11 +123,19 @@ public sealed class DailyTab : IDashboardTab
     /// A total that was never read prints "?" in muted text, never 0 — the whole reason
     /// the opening/closing figures are nullable all the way down from the ledger.
     /// </summary>
-    private static void DrawTotalCell(DashboardContext ctx, DailySummary row, long? value)
+    /// <param name="missesChest">The total is short by an unknown free company chest: drawn faded.</param>
+    private static void DrawTotalCell(DashboardContext ctx, DailySummary row, long? value, bool missesChest)
     {
         if (value is { } amount)
         {
-            ImGui.TextUnformatted($"{amount:N0}");
+            if (!missesChest)
+            {
+                ImGui.TextUnformatted($"{amount:N0}");
+                return;
+            }
+
+            ImGui.TextDisabled($"{amount:N0}*");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.DailyTotalMissingFcHelp);
             return;
         }
 

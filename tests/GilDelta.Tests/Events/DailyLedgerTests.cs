@@ -189,6 +189,23 @@ public class DailyLedgerTests
     }
 
     [Fact]
+    public void A_total_short_by_an_unknown_chest_keeps_its_flag_across_a_save()
+    {
+        var ledger = new DailyLedger();
+        var day = new DateOnly(2026, 9, 9);
+        ledger.ObserveTotal(Cid, day, 500, 500, missingFreeCompany: true);
+        ledger.ObserveTotal(Cid, day, 900, 600);
+
+        var reloaded = new DailyLedger();
+        Assert.Equal(0, reloaded.LoadFrom(Cid, ledger.Serialize(Cid)));
+
+        var row = reloaded.For(Cid).Single();
+        Assert.True(row.OpenMissesChestFor(false));
+        Assert.False(row.OpenMissesChestFor(true));
+        Assert.False(row.CloseMissesChestFor(false));
+    }
+
+    [Fact]
     public void Rows_written_without_a_cid_inherit_the_file_they_came_from()
     {
         var ledger = new DailyLedger();

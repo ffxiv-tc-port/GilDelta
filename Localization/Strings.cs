@@ -669,6 +669,14 @@ public static class Strings
         "This is not a live figure - it is the balance the last time this wallet was read. A character you are not logged in as keeps whatever was read the last time you played them, and a wallet the game did not answer for this time keeps its previous reading too.",
         "這不是現在的數字，是上次讀到這個錢包時的餘額。沒有登入的角色會一直沿用上次遊玩時讀到的數字；這次遊戲沒有回報的錢包，也會沿用上一次的讀數。"
     );
+    public static string FcChestLastKnownHelp => TTw(
+        "The chest cannot be read right now, so this is the last balance read for this company (see the time column). It is counted in the total, but may have changed since.",
+        "公會儲物櫃現在讀不到，這是上次讀到的這個公會的餘額（時間見右欄）。有算進總額，但之後可能已經變動。"
+    );
+    public static string DailyTotalMissingFcHelp => TTw(
+        "This total does not include the free company chest: it could not be read at the time and had never been read before.",
+        "這個總額不含公會儲物櫃：當時讀不到，之前也從沒讀到過。"
+    );
     public static string BalanceReadAtUnknownHelp => T(
         "We do not know when this figure was read, so it shows as \"?\" rather than as a time we made up.",
         "We do not know when this figure was read, so it shows as \"?\" rather than as a time we made up.",

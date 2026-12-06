@@ -47,6 +47,8 @@ public sealed class WalletSnapshotStore
     /// 🔴 A reading that does not mention a whole KIND of wallet the stored reading had
     /// is treated as "the game did not answer for that section", not as "those wallets
     /// are gone", and the stored rows are carried across.
+    /// A free company chest read as unknown keeps the last figure stored for the same
+    /// company, marked with <see cref="Wallet.LastKnownAt"/>; a chest never read stays unknown.
     /// </summary>
     /// <returns>
     /// true when the contents actually differ, i.e. when the file is worth rewriting.
@@ -56,7 +58,7 @@ public sealed class WalletSnapshotStore
     {
         _byCharacter.TryGetValue(contentId, out var previous);
 
-        CarryForwardUnansweredKinds(previous?.Wallets, wallets, _merged);
+        CarryForwardUnansweredKinds(previous, wallets, _merged);
 
         if (previous is not null && SameContents(previous.Wallets, _merged))
             return false;
@@ -77,10 +79,12 @@ public sealed class WalletSnapshotStore
     /// interface boxes an enumerator each time.
     /// </remarks>
     private static void CarryForwardUnansweredKinds(
-        IReadOnlyList<Wallet>? previous, IReadOnlyList<Wallet> fresh, List<Wallet> merged)
+        WalletSnapshot? previousSnapshot, IReadOnlyList<Wallet> fresh, List<Wallet> merged)
     {
         merged.Clear();
-        for (var i = 0; i < fresh.Count; i++) merged.Add(fresh[i]);
+        for (var i = 0; i < fresh.Count; i++) merged.Add(KeepLastKnownChest(fresh[i], previousSnapshot));
+
+        var previous = previousSnapshot?.Wallets;
         if (previous is null || previous.Count == 0) return;
 
         foreach (var kind in Kinds)
@@ -91,6 +95,29 @@ public sealed class WalletSnapshotStore
                 if (previous[i].Id.Kind == kind)
                     merged.Add(previous[i]);
         }
+    }
+
+    /// <summary>
+    /// An unknown chest row becomes the stored known figure for the same company, stamped
+    /// with when it was read. Matching is by the whole id: a company renamed or left is a
+    /// different chest, and its old figure is not carried.
+    /// </summary>
+    /// <remarks>
+    /// The stamp is the stored snapshot's time, i.e. no later than the real read, since a
+    /// snapshot is only replaced when its contents change.
+    /// </remarks>
+    private static Wallet KeepLastKnownChest(Wallet fresh, WalletSnapshot? previous)
+    {
+        if (fresh.IsKnown || fresh.Id.Kind != WalletKind.FreeCompanyChest || previous is null) return fresh;
+
+        var wallets = previous.Wallets;
+        for (var i = 0; i < wallets.Count; i++)
+        {
+            var old = wallets[i];
+            if (old.IsKnown && old.Id == fresh.Id)
+                return old with { LastKnownAt = old.LastKnownAt ?? previous.At };
+        }
+        return fresh;
     }
 
     /// <summary>Enumerated once: <c>Enum.GetValues</c> per tick would allocate.</summary>
@@ -177,7 +204,15 @@ public sealed class WalletSnapshotStore
                 // travels with the figure, so the row describes the reading that
                 // actually saw into the chest rather than whichever character we
                 // happened to meet the company through first.
-                if (!merged[index].Wallet.IsKnown && wallet.IsKnown) merged[index] = row;
+                // A carried figure is a real one too, but a reading of the same company
+                // taken after it (by another character) is newer.
+                var held = merged[index];
+                if (!wallet.IsKnown) continue;
+                if (!held.Wallet.IsKnown ||
+                    (held.Wallet.LastKnownAt is { } heldAt && (wallet.LastKnownAt ?? snapshot.At) > heldAt))
+                {
+                    merged[index] = row;
+                }
             }
         }
 
@@ -218,7 +253,7 @@ public sealed class WalletSnapshotStore
                 .Select(s => new Row(
                     s.ContentId,
                     s.At,
-                    s.Wallets.Select(w => new WalletRow(w.Id.Kind, w.Id.Identifier, w.Amount)).ToList()))
+                    s.Wallets.Select(w => new WalletRow(w.Id.Kind, w.Id.Identifier, w.Amount, w.LastKnownAt)).ToList()))
                 .ToList(),
             JsonOpts);
 
@@ -243,7 +278,10 @@ public sealed class WalletSnapshotStore
         foreach (var row in rows)
         {
             var wallets = (row.Wallets ?? new List<WalletRow>())
-                .Select(w => new Wallet(new WalletId(w.Kind, w.Id ?? string.Empty), w.Amount))
+                .Select(w => new Wallet(new WalletId(w.Kind, w.Id ?? string.Empty), w.Amount)
+                {
+                    LastKnownAt = w.Amount is null ? null : w.KnownAt,
+                })
                 .ToList();
             _byCharacter[row.Cid] = new WalletSnapshot(row.Cid, row.At, wallets);
             Version++;
@@ -255,8 +293,11 @@ public sealed class WalletSnapshotStore
         [property: JsonPropertyName("at")]      DateTimeOffset At,
         [property: JsonPropertyName("wallets")] List<WalletRow>? Wallets);
 
+    // knownAt is optional and left out when null, so files written before it existed
+    // load unchanged and older builds simply ignore it.
     private sealed record WalletRow(
-        [property: JsonPropertyName("kind")]   WalletKind Kind,
-        [property: JsonPropertyName("id")]     string? Id,
-        [property: JsonPropertyName("amount")] long? Amount);
+        [property: JsonPropertyName("kind")]    WalletKind Kind,
+        [property: JsonPropertyName("id")]      string? Id,
+        [property: JsonPropertyName("amount")]  long? Amount,
+        [property: JsonPropertyName("knownAt")] DateTimeOffset? KnownAt = null);
 }

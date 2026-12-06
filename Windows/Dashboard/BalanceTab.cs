@@ -210,7 +210,15 @@ public sealed class BalanceTab : IDashboardTab
     {
         if (row.Wallet.Amount is { } amount)
         {
-            Text(ctx.Theme.TextPrimary, $"{amount:N0}");
+            if (row.Wallet.LastKnownAt is null)
+            {
+                Text(ctx.Theme.TextPrimary, $"{amount:N0}");
+                return;
+            }
+
+            // Faded: the last figure read, which may have moved since.
+            ImGui.TextDisabled($"{amount:N0}");
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.FcChestLastKnownHelp);
             return;
         }
 
@@ -234,7 +242,7 @@ public sealed class BalanceTab : IDashboardTab
             return;
         }
 
-        if (row.At is not { } at)
+        if ((row.Wallet.LastKnownAt ?? row.At) is not { } at)
         {
             ImGui.TextDisabled("?");
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.BalanceReadAtUnknownHelp);

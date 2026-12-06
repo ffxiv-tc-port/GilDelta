@@ -1,3 +1,5 @@
+using System;
+
 namespace GilDelta.Wallet;
 
 /// <summary>
@@ -9,4 +11,12 @@ public readonly record struct Wallet(WalletId Id, long? Amount)
 {
     /// <summary>False when this reading is "unknown" rather than a real balance.</summary>
     public bool IsKnown => Amount.HasValue;
+
+    /// <summary>
+    /// Set when <see cref="Amount"/> is not this reading's figure but the last one read for
+    /// the same wallet, carried over because the game could not answer this time; holds
+    /// when that figure was read (no later than). Null = the figure is this reading's own.
+    /// Views show such a figure faded: it may have moved since.
+    /// </summary>
+    public DateTimeOffset? LastKnownAt { get; init; }
 }

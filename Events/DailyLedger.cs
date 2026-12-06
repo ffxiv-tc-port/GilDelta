@@ -95,8 +95,9 @@ public sealed class DailyLedger
     public void Reinstate(GilEvent ev) => Add(ev);
 
     /// <summary>Records a wallet reading. Returns true when the day's row changed.</summary>
-    public bool ObserveTotal(ulong contentId, DateOnly date, long total, long totalExcludingFreeCompany) =>
-        GetOrCreate(contentId, date).ObserveTotal(total, totalExcludingFreeCompany);
+    public bool ObserveTotal(ulong contentId, DateOnly date, long total, long totalExcludingFreeCompany,
+        bool missingFreeCompany = false) =>
+        GetOrCreate(contentId, date).ObserveTotal(total, totalExcludingFreeCompany, missingFreeCompany);
 
     /// <summary>
     /// One character's days, oldest first. A null scope folds every character together
@@ -252,7 +253,9 @@ public sealed class DailyLedger
                 record.Open,
                 record.Close,
                 record.OpenExFc,
-                record.CloseExFc);
+                record.CloseExFc,
+                record.OpenNoFc == true,
+                record.CloseNoFc == true);
 
             if (!_byCharacter.TryGetValue(cid, out var days))
             {
@@ -318,7 +321,10 @@ public sealed class DailyLedger
         [property: JsonPropertyName("open")]       long? Open,
         [property: JsonPropertyName("close")]      long? Close,
         [property: JsonPropertyName("openExFc")]   long? OpenExFc,
-        [property: JsonPropertyName("closeExFc")]  long? CloseExFc)
+        [property: JsonPropertyName("closeExFc")]  long? CloseExFc,
+        // Written only when true, so rows without the flag stay byte-identical.
+        [property: JsonPropertyName("openNoFc")]   bool? OpenNoFc = null,
+        [property: JsonPropertyName("closeNoFc")]  bool? CloseNoFc = null)
     {
         public static StoredDay From(DailySummary row, int version) => new(
             version,
@@ -331,6 +337,8 @@ public sealed class DailyLedger
             row.OpenTotal,
             row.CloseTotal,
             row.OpenTotalExcludingFreeCompany,
-            row.CloseTotalExcludingFreeCompany);
+            row.CloseTotalExcludingFreeCompany,
+            row.OpenMissingFreeCompany ? true : null,
+            row.CloseMissingFreeCompany ? true : null);
     }
 }

@@ -271,10 +271,18 @@ public sealed partial class Plugin
                 _activeContentId,
                 DailyLedger.LocalDayOf(now),
                 WalletExclusion.Total(reading),
-                WalletExclusion.TotalExcludingFreeCompany(reading)))
+                WalletExclusion.TotalExcludingFreeCompany(reading),
+                HasUnknownChest(reading)))
         {
             MarkLedgerDirty(_activeContentId);
         }
+    }
+
+    private static bool HasUnknownChest(IReadOnlyList<Wallet.Wallet> wallets)
+    {
+        for (var i = 0; i < wallets.Count; i++)
+            if (wallets[i].Id.Kind == WalletKind.FreeCompanyChest && !wallets[i].IsKnown) return true;
+        return false;
     }
 
     private void PersistSnapshots()

@@ -51,6 +51,14 @@ public sealed class DailySummary
     public long? OpenTotalExcludingFreeCompany { get; private set; }
     public long? CloseTotalExcludingFreeCompany { get; private set; }
 
+    /// <summary>
+    /// True when the free company chest was unknown in the reading behind
+    /// <see cref="OpenTotal"/> / <see cref="CloseTotal"/>, i.e. that total is short by it.
+    /// The figures excluding the chest are unaffected.
+    /// </summary>
+    public bool OpenMissingFreeCompany { get; private set; }
+    public bool CloseMissingFreeCompany { get; private set; }
+
     /// <summary>Is there anything here at all? An empty row is never written out.</summary>
     public bool IsEmpty => EventCount == 0 && FreeCompanyEventCount == 0 && OpenTotal is null;
 
@@ -65,6 +73,9 @@ public sealed class DailySummary
 
     public long? CloseFor(bool excludeFreeCompanyChest) =>
         excludeFreeCompanyChest ? CloseTotalExcludingFreeCompany : CloseTotal;
+
+    public bool OpenMissesChestFor(bool excludeFreeCompanyChest) => !excludeFreeCompanyChest && OpenMissingFreeCompany;
+    public bool CloseMissesChestFor(bool excludeFreeCompanyChest) => !excludeFreeCompanyChest && CloseMissingFreeCompany;
 
     /// <summary>
     /// Per-category nets. Excluding the FC chest returns the stored bucket verbatim;
@@ -135,7 +146,8 @@ public sealed class DailySummary
     /// opening total and every one after it moves the closing total.
     /// </summary>
     /// <returns>true when something actually changed, i.e. the file is worth rewriting.</returns>
-    public bool ObserveTotal(long total, long totalExcludingFreeCompany)
+    /// <param name="missingFreeCompany">The chest was unknown in this reading.</param>
+    public bool ObserveTotal(long total, long totalExcludingFreeCompany, bool missingFreeCompany = false)
     {
         var changed = false;
 
@@ -143,13 +155,16 @@ public sealed class DailySummary
         {
             OpenTotal = total;
             OpenTotalExcludingFreeCompany = totalExcludingFreeCompany;
+            OpenMissingFreeCompany = missingFreeCompany;
             changed = true;
         }
 
-        if (CloseTotal != total || CloseTotalExcludingFreeCompany != totalExcludingFreeCompany)
+        if (CloseTotal != total || CloseTotalExcludingFreeCompany != totalExcludingFreeCompany ||
+            CloseMissingFreeCompany != missingFreeCompany)
         {
             CloseTotal = total;
             CloseTotalExcludingFreeCompany = totalExcludingFreeCompany;
+            CloseMissingFreeCompany = missingFreeCompany;
             changed = true;
         }
 
@@ -215,9 +230,15 @@ public sealed class DailySummary
         long? openTotal,
         long? closeTotal,
         long? openTotalExcludingFreeCompany,
-        long? closeTotalExcludingFreeCompany)
+        long? closeTotalExcludingFreeCompany,
+        bool openMissingFreeCompany = false,
+        bool closeMissingFreeCompany = false)
     {
-        var row = new DailySummary(contentId, date);
+        var row = new DailySummary(contentId, date)
+        {
+            OpenMissingFreeCompany = openMissingFreeCompany,
+            CloseMissingFreeCompany = closeMissingFreeCompany,
+        };
 
         foreach (var kv in byCategory)
         {
