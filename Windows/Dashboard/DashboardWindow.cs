@@ -6,6 +6,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 using GilDelta.Characters;
 using GilDelta.Localization;
+using TcUiKit;
 
 namespace GilDelta.Windows.Dashboard;
 
@@ -155,9 +156,7 @@ public sealed class DashboardWindow : Window
         var hint = BuildScopeHint(ctx);
         if (hint.Length == 0) return;
 
-        ImGui.SameLine();
-        ImGui.TextDisabled("(?)");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(hint);
+        if (TcUi.InfoMarker()) TcUi.Tooltip(hint);
     }
 
     private static string BuildScopeHint(DashboardContext ctx)

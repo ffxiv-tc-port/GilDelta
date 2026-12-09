@@ -4,6 +4,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using GilDelta.Events;
 using GilDelta.Localization;
+using TcUiKit;
 
 namespace GilDelta.Windows.Dashboard;
 
@@ -142,7 +143,7 @@ public sealed class HeatmapTab : IDashboardTab
         var day = DayAt(today, w, d);
         if (!observed[w, d])
         {
-            ImGui.SetTooltip($"{day:yyyy-MM-dd}\n{Strings.ChartNoDataDay}");
+            TcUi.Tooltip($"{day:yyyy-MM-dd}\n{Strings.ChartNoDataDay}");
             return;
         }
 
@@ -160,6 +161,6 @@ public sealed class HeatmapTab : IDashboardTab
                 showDetail(DetailQuery.ForDay($"{day:yyyy-MM-dd}", day, nets[w, d]));
         }
 
-        ImGui.SetTooltip(lines);
+        TcUi.Tooltip(lines);
     }
 }

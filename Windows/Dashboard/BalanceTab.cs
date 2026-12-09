@@ -4,6 +4,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using GilDelta.Localization;
 using GilDelta.Wallet;
+using TcUiKit;
 
 namespace GilDelta.Windows.Dashboard;
 
@@ -55,7 +56,7 @@ public sealed class BalanceTab : IDashboardTab
     {
         var hide = _config.HideZeroBalances;
         if (ImGui.Checkbox(HideZeroLabel(zeroCount), ref hide)) _config.HideZeroBalances = hide;
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.BalanceHideZeroHelp);
+        if (TcUi.Hovered()) TcUi.Tooltip(Strings.BalanceHideZeroHelp);
     }
 
     /// <summary>Formatted only when the count or the language moves. "###" keeps the widget id fixed while the count changes.</summary>
@@ -90,7 +91,7 @@ public sealed class BalanceTab : IDashboardTab
 
         ImGui.SameLine();
         ImGui.TextDisabled(Strings.ExcludingFcChestNow);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.ExcludeFcChestHelp);
+        if (TcUi.Hovered()) TcUi.Tooltip(Strings.ExcludeFcChestHelp);
     }
 
     private void DrawTable(DashboardContext ctx, BalanceRowSet set)
@@ -219,13 +220,13 @@ public sealed class BalanceTab : IDashboardTab
 
             // Faded: the last figure read, which may have moved since.
             ImGui.TextDisabled($"{amount:N0}");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.FcChestLastKnownHelp);
+            if (TcUi.Hovered()) TcUi.Tooltip(Strings.FcChestLastKnownHelp);
             return;
         }
 
         ImGui.TextDisabled("?");
-        if (!ImGui.IsItemHovered()) return;
-        ImGui.SetTooltip(row.Wallet.Id.Kind == WalletKind.FreeCompanyChest
+        if (!TcUi.Hovered()) return;
+        TcUi.Tooltip(row.Wallet.Id.Kind == WalletKind.FreeCompanyChest
             ? Strings.FcChestUnreadableHelp
             : Strings.BalanceUnreadableHelp);
     }
@@ -246,14 +247,14 @@ public sealed class BalanceTab : IDashboardTab
         if ((row.Wallet.LastKnownAt ?? row.At) is not { } at)
         {
             ImGui.TextDisabled("?");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.BalanceReadAtUnknownHelp);
+            if (TcUi.Hovered()) TcUi.Tooltip(Strings.BalanceReadAtUnknownHelp);
             return;
         }
 
         var local = at.ToLocalTime();
         ImGui.TextDisabled(local.ToString("MM-dd HH:mm"));
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"{local:yyyy-MM-dd HH:mm:ss}{Environment.NewLine}{Strings.BalanceStaleHelp}");
+        if (TcUi.Hovered())
+            TcUi.Tooltip($"{local:yyyy-MM-dd HH:mm:ss}{Environment.NewLine}{Strings.BalanceStaleHelp}");
     }
 
     /// <summary>
@@ -290,7 +291,7 @@ public sealed class BalanceTab : IDashboardTab
         if (unknown == 0) return;
 
         ImGui.TextDisabled($"{unknown} {Strings.BalanceUnknownCount}");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.BalanceUnknownCountHelp);
+        if (TcUi.Hovered()) TcUi.Tooltip(Strings.BalanceUnknownCountHelp);
     }
 
     private static void Text(Vector4 color, string text)

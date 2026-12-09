@@ -3,6 +3,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using GilDelta.Events;
 using GilDelta.Localization;
+using TcUiKit;
 
 namespace GilDelta.Windows.Dashboard;
 
@@ -97,8 +98,8 @@ public static class EventTable
             ? $"{CategoryLabel(ev.Category)} ({Strings.TimelineExcludedRow})"
             : CategoryLabel(ev.Category);
         Text(ctx, ev, category, ctx.Theme.TextAccent);
-        if (!string.IsNullOrEmpty(ev.Note) && ImGui.IsItemHovered())
-            ImGui.SetTooltip(ev.Note);
+        if (!string.IsNullOrEmpty(ev.Note) && TcUi.Hovered())
+            TcUi.Tooltip(ev.Note);
 
         ImGui.TableNextColumn();
         Text(ctx, ev, WalletLabel(ev), ctx.Theme.TextPrimary);
@@ -113,8 +114,8 @@ public static class EventTable
         // The index keeps the button ids apart; two rows can otherwise be identical.
         var label = ev.Suspect ? Strings.TimelineRestore : Strings.TimelineExclude;
         if (ImGui.SmallButton($"{label}##{idPrefix}{i}")) pressed = ev;
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(ev.Suspect ? Strings.TimelineRestoreHelp : Strings.TimelineExcludeHelp);
+        if (TcUi.Hovered())
+            TcUi.Tooltip(ev.Suspect ? Strings.TimelineRestoreHelp : Strings.TimelineExcludeHelp);
     }
 
     /// <summary>

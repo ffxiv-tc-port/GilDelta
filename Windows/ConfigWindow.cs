@@ -4,6 +4,7 @@ using GilDelta.Localization;
 using GilDelta.Theme;
 using GilDelta.Windows.Dashboard;
 using GilDelta.Windows.Widget;
+using TcUiKit;
 
 namespace GilDelta.Windows;
 
@@ -64,7 +65,7 @@ public sealed class ConfigWindow : Window
         var excludeFc = _config.ExcludeFreeCompanyChest;
         if (ImGui.Checkbox(Strings.ExcludeFcChest, ref excludeFc))
             _config.ExcludeFreeCompanyChest = excludeFc;
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.ExcludeFcChestHelp);
+        if (TcUi.Hovered()) TcUi.Tooltip(Strings.ExcludeFcChestHelp);
     }
 
     private void DrawWidget()
@@ -89,7 +90,7 @@ public sealed class ConfigWindow : Window
         var allCharacters = _config.WidgetAllCharacters;
         if (ImGui.Checkbox(Strings.WidgetAllCharacters, ref allCharacters))
             _config.WidgetAllCharacters = allCharacters;
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.AccountTotalHint);
+        if (TcUi.Hovered()) TcUi.Tooltip(Strings.AccountTotalHint);
 
         if (ImGui.Button(Strings.ResetWidgetPosition))
         {
@@ -117,7 +118,7 @@ public sealed class ConfigWindow : Window
         var ret = _config.RetentionDays;
         if (ImGui.InputInt(Strings.RetentionDaysLabel, ref ret))
             _config.RetentionDays = System.Math.Max(0, ret);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.RetentionDaysHelp);
+        if (TcUi.Hovered()) TcUi.Tooltip(Strings.RetentionDaysHelp);
 
         // A red label rather than a confirmation dialog: ImGui settings apply as you
         // type, and a modal on every keystroke would be worse than the warning.
@@ -136,14 +137,14 @@ public sealed class ConfigWindow : Window
             _config.AddonRecencySeconds = System.Math.Clamp(
                 recency, Configuration.AddonRecencySecondsMin, Configuration.AddonRecencySecondsMax);
         }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.AddonRecencyHelp);
+        if (TcUi.Hovered()) TcUi.Tooltip(Strings.AddonRecencyHelp);
 
         ImGui.Spacing();
 
         var pairTransfers = _config.DetectCharacterTransfers;
         if (ImGui.Checkbox(Strings.DetectCharacterTransfers, ref pairTransfers))
             _config.DetectCharacterTransfers = pairTransfers;
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.DetectCharacterTransfersHelp);
+        if (TcUi.Hovered()) TcUi.Tooltip(Strings.DetectCharacterTransfersHelp);
 
         // Hidden rather than greyed out: with the pairing off the number decides nothing.
         if (_config.DetectCharacterTransfers)
@@ -158,7 +159,7 @@ public sealed class ConfigWindow : Window
                     Configuration.CharacterTransferWindowMinutesMin,
                     Configuration.CharacterTransferWindowMinutesMax);
             }
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.CharacterTransferWindowHelp);
+            if (TcUi.Hovered()) TcUi.Tooltip(Strings.CharacterTransferWindowHelp);
         }
     }
 }

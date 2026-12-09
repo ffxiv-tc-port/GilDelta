@@ -4,6 +4,7 @@ using System.Linq;
 using Dalamud.Bindings.ImGui;
 using GilDelta.Events;
 using GilDelta.Localization;
+using TcUiKit;
 
 namespace GilDelta.Windows.Dashboard;
 
@@ -28,7 +29,7 @@ public sealed class DailyTab : IDashboardTab
         if (ctx.ExcludeFreeCompanyChest)
         {
             ImGui.TextDisabled(Strings.ExcludingFcChestNow);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.ExcludeFcChestHelp);
+            if (TcUi.Hovered()) TcUi.Tooltip(Strings.ExcludeFcChestHelp);
         }
 
         if (ctx.Daily.Count == 0)
@@ -121,6 +122,8 @@ public sealed class DailyTab : IDashboardTab
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 tooltip += $"\n{Strings.DetailOpenHint}";
             }
+            // 刻意留 ImGui.SetTooltip（本列與總額格的「?」說明都是）：指著「?」時本列也算 hover，
+            // 靠「後者覆蓋前者」只顯示「?」的說明；換成 TcUi.Tooltip 會兩段接在一起。
             ImGui.SetTooltip(tooltip);
         }
 
@@ -177,8 +180,9 @@ public sealed class DailyTab : IDashboardTab
 
         ImGui.SameLine();
         ImGui.TextDisabled($"({Strings.DailyColumnEvents}: {events})");
+        if (TcUi.InfoMarker())
+            TcUi.Tooltip(Strings.DailySettlementKept);
 
-        ImGui.TextDisabled(Strings.DailySettlementKept);
         ImGui.Separator();
     }
 

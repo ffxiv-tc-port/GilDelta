@@ -4,6 +4,7 @@ using System.Linq;
 using Dalamud.Bindings.ImGui;
 using GilDelta.Events;
 using GilDelta.Localization;
+using TcUiKit;
 
 namespace GilDelta.Windows.Dashboard;
 
@@ -71,11 +72,11 @@ public sealed class BreakdownTab : IDashboardTab
                 ImGui.PopStyleColor();
                 ImGui.SetItemAllowOverlap();
 
-                if (ctx.ShowDetail is not null && ImGui.IsItemHovered())
+                if (ctx.ShowDetail is not null && TcUi.Hovered())
                 {
                     // "There is something to click here" has to be visible without clicking.
                     ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                    ImGui.SetTooltip(Strings.DetailOpenHint);
+                    TcUi.Tooltip(Strings.DetailOpenHint);
                 }
 
                 // 🔴 The same (from, to) the figure was computed from, and both bounds are

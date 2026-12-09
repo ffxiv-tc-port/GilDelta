@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Dalamud.Bindings.ImGui;
 using GilDelta.Events;
 using GilDelta.Localization;
+using TcUiKit;
 
 namespace GilDelta.Windows.Dashboard;
 
@@ -56,7 +57,7 @@ public sealed class TimelineTab : IDashboardTab
         if (ctx.Excluded.Count > 0)
         {
             ImGui.TextDisabled($"{ctx.Excluded.Count} {Strings.TimelineExcludedCount}");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.TimelineExcludeHelp);
+            if (TcUi.Hovered()) TcUi.Tooltip(Strings.TimelineExcludeHelp);
         }
 
         // Same rule for the cap itself.
@@ -65,7 +66,7 @@ public sealed class TimelineTab : IDashboardTab
             ImGui.TextDisabled($"{Strings.DetailRowsShown}: {shown} / {all.Count}");
             ImGui.SameLine();
             if (ImGui.SmallButton($"{Strings.TimelineShowMore}##gdmore")) _limit = limit + PageSize;
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.TimelineShowMoreHelp);
+            if (TcUi.Hovered()) TcUi.Tooltip(Strings.TimelineShowMoreHelp);
         }
 
         EventTable.Draw(ctx, events, "gdrow", scrollY: false);

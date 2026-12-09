@@ -3,6 +3,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 using GilDelta.Localization;
+using TcUiKit;
 
 namespace GilDelta.Windows.Dashboard;
 
@@ -80,7 +81,7 @@ public sealed class DetailWindow : Window
         {
             ImGui.SameLine();
             ImGui.TextDisabled(Strings.ExcludingFcChestNow);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.ExcludeFcChestHelp);
+            if (TcUi.Hovered()) TcUi.Tooltip(Strings.ExcludeFcChestHelp);
         }
 
         var result = ResultFor(ctx, query);
@@ -137,7 +138,7 @@ public sealed class DetailWindow : Window
         // total right next to it depends on it.
         ImGui.SameLine();
         ImGui.TextDisabled($"+{result.ExcludedCount} {Strings.TimelineExcludedCount}");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.TimelineExcludeHelp);
+        if (TcUi.Hovered()) TcUi.Tooltip(Strings.TimelineExcludeHelp);
     }
 
     /// <summary>
@@ -162,8 +163,8 @@ public sealed class DetailWindow : Window
         ImGui.PushStyleColor(ImGuiCol.Text, ctx.Theme.TextAccent);
         ImGui.TextUnformatted($"{Strings.DetailDifference}: {difference:+#,0;-#,0;0}");
         ImGui.PopStyleColor();
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(result.Query.SummaryFromLedger
+        if (TcUi.Hovered())
+            TcUi.Tooltip(result.Query.SummaryFromLedger
                 ? Strings.DetailDifferenceLedgerHelp
                 : Strings.DetailDifferenceHelp);
     }

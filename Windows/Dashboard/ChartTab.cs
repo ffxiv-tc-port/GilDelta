@@ -4,6 +4,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using GilDelta.Events;
 using GilDelta.Localization;
+using TcUiKit;
 
 namespace GilDelta.Windows.Dashboard;
 
@@ -84,8 +85,8 @@ public sealed class ChartTab : IDashboardTab
         ImGui.TextUnformatted(ctx.HasWalletData ? $"{ctx.Total:N0}" : "?");
         ImGui.SetWindowFontScale(1.0f);
         ImGui.PopStyleColor();
-        if (!ctx.HasWalletData && ImGui.IsItemHovered())
-            ImGui.SetTooltip(Strings.NoWalletReadingYet);
+        if (!ctx.HasWalletData && TcUi.Hovered())
+            TcUi.Tooltip(Strings.NoWalletReadingYet);
 
         // A total that quietly leaves an unreadable wallet out is a lower bound, and
         // that has to be visible on the row itself - a tooltip alone hides the fact that
@@ -94,14 +95,14 @@ public sealed class ChartTab : IDashboardTab
         {
             ImGui.SameLine();
             ImGui.TextDisabled(Strings.FcChestUnreadableNow);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.FcChestUnreadableHelp);
+            if (TcUi.Hovered()) TcUi.Tooltip(Strings.FcChestUnreadableHelp);
         }
 
         if (!ctx.ExcludeFreeCompanyChest) return;
 
         ImGui.SameLine();
         ImGui.TextDisabled(Strings.ExcludingFcChestNow);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.ExcludeFcChestHelp);
+        if (TcUi.Hovered()) TcUi.Tooltip(Strings.ExcludeFcChestHelp);
     }
 
     /// <summary>
@@ -126,7 +127,7 @@ public sealed class ChartTab : IDashboardTab
         ImGui.SameLine();
         var full = _fullScale;
         if (ImGui.Checkbox(Strings.ChartFullScale, ref full)) _fullScale = full;
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.ChartFullScaleHelp);
+        if (TcUi.Hovered()) TcUi.Tooltip(Strings.ChartFullScaleHelp);
 
         return values[index] > 0
             ? values[index]
@@ -194,9 +195,7 @@ public sealed class ChartTab : IDashboardTab
 
         if (runStart <= 0) return;
 
-        ImGui.SameLine();
-        ImGui.TextDisabled("(?)");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Strings.ChartWealthUnknownBefore);
+        if (TcUi.InfoMarker()) TcUi.Tooltip(Strings.ChartWealthUnknownBefore);
     }
 
     // --- Daily net bars ------------------------------------------------------
@@ -324,7 +323,7 @@ public sealed class ChartTab : IDashboardTab
         var day = firstDay.AddDays(index);
         if (!observed[index])
         {
-            ImGui.SetTooltip($"{day:yyyy-MM-dd}\n{Strings.ChartNoDataDay}");
+            TcUi.Tooltip($"{day:yyyy-MM-dd}\n{Strings.ChartNoDataDay}");
             return;
         }
 
@@ -346,7 +345,7 @@ public sealed class ChartTab : IDashboardTab
                 showDetail(DetailQuery.ForDay($"{day:yyyy-MM-dd}", day, nets[index]));
         }
 
-        ImGui.SetTooltip(lines);
+        TcUi.Tooltip(lines);
     }
 
     private static void Caption(DashboardContext ctx, string text)
