@@ -1,0 +1,43 @@
+# 台服 (TC) 建置檢查（GilDelta）。Dalamud 釘在 API13（版本以 $pinUrl 為準）。
+# ⚠️ 直接建 GilDelta.csproj（不是 .sln）—— csproj 直建的 Platform 是 AnyCPU，
+#    輸出落在 bin/Release/；GilDelta.sln 會把 Platform 逼成 x64，兩者靠 csproj 裡
+#    顯式的 <OutputPath>bin\$(Configuration)\</OutputPath> 才會落在同一個地方。
+name: Build Check
+
+on:
+  push:
+    branches: ['tc-*']
+    paths-ignore:
+      - '**.md'
+      - '**/LICENSE*'
+      - 'LICENSE*'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - name: Setup .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: |
+            9.x
+            10.x
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet
+      - name: Download Dalamud (pinned TC-compatible build)
+        shell: pwsh
+        run: |
+          $pinUrl = 'https://github.com/ffxiv-tc-port/Dalamud/releases/download/dalamud-pin-v7.30.0.1/dalamud-api13-net9.zip'
+          Invoke-WebRequest -Uri $pinUrl -OutFile dalamud-pinned.zip
+          $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath dalamud-pinned.zip).Hash
+          if ($sha -ne '6E1B3EEA235A26226772566D6A825DDF33E700DCEFEB158D356FBF8FB45650AB') { throw "pinned Dalamud SHA256 mismatch: $sha" }
+          Expand-Archive -Force dalamud-pinned.zip "$env:RUNNER_TEMP\dalamud-pinned\"
+      - name: Build with dotnet
+        run: dotnet build --configuration Release GilDelta.csproj -p:DalamudLibPath="$env:RUNNER_TEMP\dalamud-pinned\"
+# workflow re-registration trigger 2026-10-26T17:58:41Z
