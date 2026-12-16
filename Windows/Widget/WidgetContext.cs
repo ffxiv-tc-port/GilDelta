@@ -105,15 +105,8 @@ public sealed class WidgetContext
         IReadOnlyList<GilEvent> recentEvents,
         DateTimeOffset now,
         Theme.Theme theme)
-        : this(Unattributed(wallets), recentEvents, now, theme)
+        : this(WalletOrigin.Attribute(wallets, 0, null), recentEvents, now, theme)
     {
-    }
-
-    private static List<WalletOrigin> Unattributed(IReadOnlyList<Wallet.Wallet> wallets)
-    {
-        var origins = new List<WalletOrigin>(wallets.Count);
-        foreach (var w in wallets) origins.Add(new WalletOrigin(w, 0, null));
-        return origins;
     }
 
     public WidgetContext(
@@ -127,8 +120,7 @@ public sealed class WidgetContext
         // Derived, never passed in alongside: a caller that could hand over a wallet
         // list and a mismatched origin list would produce a breakdown that disagrees
         // with its own total, which is the single failure this view exists to avoid.
-        var wallets = new List<Wallet.Wallet>(origins.Count);
-        foreach (var o in origins) wallets.Add(o.Wallet);
+        var wallets = WalletOrigin.WalletsOf(origins);
 
         Wallets = wallets;
         RecentEvents = recentEvents;

@@ -129,13 +129,13 @@ public sealed partial class Plugin
             // Per row: null rather than "now" when there is no stored snapshot. The rows
             // the game really answered for this frame are flagged by MarkLive below; the
             // rest have no timestamp we can honestly claim.
-            origins = Attributed(live, _activeContentId,
+            origins = WalletOrigin.Attribute(live, _activeContentId,
                 _snapshots.TryGet(_activeContentId, out var stored) ? stored.At : (DateTimeOffset?)null);
             at = now;
         }
         else if (_snapshots.TryGet(scope.Value, out var snapshot))
         {
-            origins = Attributed(snapshot.Wallets, scope.Value, snapshot.At);
+            origins = WalletOrigin.Attribute(snapshot.Wallets, scope.Value, snapshot.At);
             at = snapshot.At;
         }
         else
@@ -145,15 +145,6 @@ public sealed partial class Plugin
 
         MarkLive(origins);
         return (origins, at, true);
-    }
-
-    /// <summary>Stamps a flat wallet list with the character and reading time it came from.</summary>
-    private static List<WalletOrigin> Attributed(
-        IReadOnlyList<Wallet.Wallet> wallets, ulong contentId, DateTimeOffset? at)
-    {
-        var origins = new List<WalletOrigin>(wallets.Count);
-        foreach (var wallet in wallets) origins.Add(new WalletOrigin(wallet, contentId, at));
-        return origins;
     }
 
     /// <summary>
@@ -186,7 +177,7 @@ public sealed partial class Plugin
                 ? stored.At
                 : (DateTimeOffset?)null;
 
-            origins = Attributed(wallets, _activeContentId, at);
+            origins = WalletOrigin.Attribute(wallets, _activeContentId, at);
         }
 
         MarkLive(origins);

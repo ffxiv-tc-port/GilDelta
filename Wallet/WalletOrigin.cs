@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace GilDelta.Wallet;
 
@@ -22,4 +23,21 @@ public readonly record struct WalletOrigin(
     Wallet Wallet,
     ulong ContentId,
     DateTimeOffset? At,
-    bool IsLive = false);
+    bool IsLive = false)
+{
+    /// <summary>Stamps a flat wallet list with the character and reading time it came from.</summary>
+    public static List<WalletOrigin> Attribute(IReadOnlyList<Wallet> wallets, ulong contentId, DateTimeOffset? at)
+    {
+        var origins = new List<WalletOrigin>(wallets.Count);
+        foreach (var wallet in wallets) origins.Add(new WalletOrigin(wallet, contentId, at));
+        return origins;
+    }
+
+    /// <summary>The wallets behind the rows, in row order.</summary>
+    public static List<Wallet> WalletsOf(IReadOnlyList<WalletOrigin> origins)
+    {
+        var wallets = new List<Wallet>(origins.Count);
+        foreach (var o in origins) wallets.Add(o.Wallet);
+        return wallets;
+    }
+}
