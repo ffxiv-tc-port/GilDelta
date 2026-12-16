@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GilDelta.Localization;
 
 namespace GilDelta.Characters;
@@ -35,4 +36,10 @@ public sealed record CharacterInfo(ulong ContentId, string Name, string World)
         Name.Length == 0   ? $"#{ContentId}" :
         World.Length == 0  ? Name :
                              $"{Name}@{World}";
+
+    /// <summary>Label for a content id; falls back to something that still reads as an id, never a bare 0.</summary>
+    public static string LabelFor(IReadOnlyDictionary<ulong, string> labels, ulong contentId) =>
+        labels.TryGetValue(contentId, out var label) ? label
+        : contentId == UnknownContentId ? Strings.CharacterUnknown
+        : $"#{contentId}";
 }

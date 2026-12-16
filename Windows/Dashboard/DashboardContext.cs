@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using GilDelta.Characters;
 using GilDelta.Events;
-using GilDelta.Localization;
 using GilDelta.Wallet;
 
 namespace GilDelta.Windows.Dashboard;
@@ -107,10 +106,7 @@ public sealed class DashboardContext
     }
 
     /// <summary>Label for a content id; falls back to something that still reads as an id, never a bare 0.</summary>
-    public string LabelFor(ulong contentId) =>
-        CharacterLabels.TryGetValue(contentId, out var label) ? label
-        : contentId == CharacterInfo.UnknownContentId ? Strings.CharacterUnknown
-        : $"#{contentId}";
+    public string LabelFor(ulong contentId) => CharacterInfo.LabelFor(CharacterLabels, contentId);
 
     /// <summary>
     /// Convenience for tests and for any caller with no provenance to offer: the wallets

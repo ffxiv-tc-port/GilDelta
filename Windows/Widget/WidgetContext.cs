@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using GilDelta.Characters;
 using GilDelta.Events;
-using GilDelta.Localization;
 using GilDelta.Theme;
 using GilDelta.Wallet;
 
@@ -90,10 +89,7 @@ public sealed class WidgetContext
     /// </summary>
     public bool TotalHovered { get; set; }
 
-    public string LabelFor(ulong contentId) =>
-        CharacterLabels.TryGetValue(contentId, out var label) ? label
-        : contentId == CharacterInfo.UnknownContentId ? Strings.CharacterUnknown
-        : $"#{contentId}";
+    public string LabelFor(ulong contentId) => CharacterInfo.LabelFor(CharacterLabels, contentId);
 
     /// <summary>
     /// Convenience for tests and for any caller that has no provenance to offer: the
