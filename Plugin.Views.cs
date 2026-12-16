@@ -126,11 +126,7 @@ public sealed partial class Plugin
         }
         else if (scope.Value == _activeContentId && ActiveWallets() is { } live)
         {
-            // Per row: null rather than "now" when there is no stored snapshot. The rows
-            // the game really answered for this frame are flagged by MarkLive below; the
-            // rest have no timestamp we can honestly claim.
-            origins = WalletOrigin.Attribute(live, _activeContentId,
-                _snapshots.TryGet(_activeContentId, out var stored) ? stored.At : (DateTimeOffset?)null);
+            origins = ActiveOrigins(live);
             at = now;
         }
         else if (_snapshots.TryGet(scope.Value, out var snapshot))
@@ -170,19 +166,20 @@ public sealed partial class Plugin
             // waiting rather than showing a stale number as if it were current.
             if (ActiveWallets() is not { } wallets) return null;
 
-            // Null rather than "now" when there is no stored snapshot: the rows that
-            // really were read this frame are marked below, and the rest have no
-            // timestamp we can honestly claim.
-            var at = _snapshots.TryGet(_activeContentId, out var stored)
-                ? stored.At
-                : (DateTimeOffset?)null;
-
-            origins = WalletOrigin.Attribute(wallets, _activeContentId, at);
+            origins = ActiveOrigins(wallets);
         }
 
         MarkLive(origins);
         return origins;
     }
+
+    /// <summary>
+    /// The active character's wallets as rows. No stored snapshot = null reading time, not
+    /// "now": only <see cref="MarkLive"/> may claim a row was read this frame.
+    /// </summary>
+    private List<WalletOrigin> ActiveOrigins(IReadOnlyList<Wallet.Wallet> wallets) =>
+        WalletOrigin.Attribute(wallets, _activeContentId,
+            _snapshots.TryGet(_activeContentId, out var stored) ? stored.At : (DateTimeOffset?)null);
 
     /// <summary>
     /// Flags the rows the game actually answered for on this frame.
